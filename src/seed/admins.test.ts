@@ -90,6 +90,34 @@ test('the review seed keeps the 0.5.0 counts and draws the admin flags', () => {
   }
 });
 
+test('a delegated quota of one with suspended staff draws a suspended admin', () => {
+  const { db } = seeded({
+    tier: 'small',
+    seed: REVIEW,
+    customSchemas: true,
+    rates: { delegatedAdmins: 0.001 },
+  });
+  const all = adminRows(db);
+  assert.equal(all.length, 563);
+  assert.ok(
+    all.some((user) => user.role === 'staff' && user.suspended === 1),
+    'the staff holds a suspended user',
+  );
+  const delegated = all.filter((user) => user.is_delegated_admin === 1);
+  assert.equal(delegated.length, Math.round(563 * 0.001));
+  assert.equal(
+    delegated[0].suspended,
+    1,
+    'the one delegated admin is suspended',
+  );
+  assert.equal(
+    all.filter((user) => user.is_admin === 1 && user.is_delegated_admin === 1)
+      .length,
+    0,
+    'no user holds both flags',
+  );
+});
+
 test('the same seed gives the same admin flags on a second start', () => {
   const input = { tier: 'small', seed: REVIEW, customSchemas: true };
   const first = adminRows(seeded(input).db);

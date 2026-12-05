@@ -53,11 +53,15 @@ export function seedAdmins(ctx: SeedContext, customSchemas: boolean): void {
     chosen.add(person.id);
     delegated.push(person);
   };
-  // The first drawn super admin also holds the delegated flag and counts in.
-  if (delegatedCount > 0) take(superAdmins[0]);
-  // When the staff holds a suspended user, one delegated admin comes from it.
-  if (delegated.length < delegatedCount && suspendedStaff.length > 0)
+  // Scope 4, as ruled: a suspended staff user takes the first delegated slot
+  // when the staff holds one, the first drawn active super admin takes the
+  // next, and the remaining slots come from the staff that is left, active or
+  // suspended. At a quota of 1 with suspended staff the one delegated admin is
+  // therefore suspended and no user holds both flags; from a quota of 2 both
+  // rules hold.
+  if (delegatedCount > 0 && suspendedStaff.length > 0)
     take(sample(random, suspendedStaff, 1)[0]);
+  take(superAdmins[0]);
   const rest = staff.filter((person) => !chosen.has(person.id));
   for (const person of sample(random, rest, delegatedCount - delegated.length))
     take(person);
