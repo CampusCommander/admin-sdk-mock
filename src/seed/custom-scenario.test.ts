@@ -293,6 +293,51 @@ test('a domain without the seed field hashes as in 0.3.0', () => {
   }
 });
 
+test('the projected hash keeps the values of 0.5.0 under the admin flags', () => {
+  // Version 0.6.0 changes three flag values and adds two rate keys to the stored
+  // specification. The admin draw of `src/seed/admins.ts` writes them, and the
+  // projection here leaves them out, so the other bytes stay those of 0.5.0.
+  const projected = {
+    skipColumns: ['is_admin', 'is_delegated_admin', 'enrolled_in_2sv'],
+    skipMetaKeys: ['spec'],
+  };
+  const cases: [Record<string, unknown>, boolean, string][] = [
+    [
+      { tier: 'small', seed: 'same', counts: { devices: 300 } },
+      false,
+      'b87d168e94a1fad1f37e357caec1c43a484dd47b213ccc19da60151853023e43',
+    ],
+    [
+      {
+        tier: 'small',
+        seed: 'hash',
+        counts: { schools: 1, students: 12, staff: 3, devices: 5 },
+      },
+      false,
+      '927137d1dfeb001a3649238db41d6bd61303e10dedba5fc8e55ada901fa57fb8',
+    ],
+    [
+      { tier: 'empty', seed: 'hash-empty' },
+      false,
+      '06eaedcc1f2e13892593b788765af66fc2a55e52eec7d2776e4f64edec58daa5',
+    ],
+    [
+      {
+        tier: 'small',
+        seed: 'scenario',
+        counts: { schools: 1, students: 12, staff: 3, devices: 5 },
+        customSchemas: true,
+      },
+      true,
+      'dfcb5002b5e17980bf77f03f2eb6b59befa6ae1c2e802c07f5da597294a2ba01',
+    ],
+  ];
+  for (const [input, custom, expected] of cases) {
+    const { db } = seeded(input, custom);
+    assert.equal(hashDatabase(db, projected), expected, JSON.stringify(input));
+  }
+});
+
 test('the seed field validates as a boolean', () => {
   assert.throws(
     () => resolveSpec({ ...INPUT, customSchemas: 'yes' }),
