@@ -10,6 +10,7 @@ export interface UserRow {
   full_name: string;
   org_unit_path: string;
   is_admin: number;
+  is_delegated_admin: number;
   suspended: number;
   suspension_reason: string | null;
   external_id: string | null;

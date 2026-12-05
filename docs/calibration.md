@@ -1,6 +1,6 @@
 # Calibration record
 
-Updated: 2026-12-04.
+Updated: 2026-12-05.
 
 | Value                                 | Default                         | Evidence                                                                                | Status         |
 | ------------------------------------- | ------------------------------- | --------------------------------------------------------------------------------------- | -------------- |
@@ -246,3 +246,21 @@ No live check has observed such a device. The owner's domain held 0 ChromeOS dev
 | Rates `noSupportDate`, `neverSynced`     | Each takes a share from 0 to 0.1. The default of each is 0. Each choice draws from its own `random.fork(...)`.               | Code   | open   |
 | Both shares at 0                         | The seed writes the devices, the users, and the reports of 0.4.0, byte for byte.                                             | Code   | open   |
 | A seeded device that never synced        | It holds no recent user and no activity time.                                                                                | Code   | open   |
+
+## Admin rulings
+
+No live check has observed a delegated admin or the admin share of a district.
+
+| Value                              | Mock behavior                                                                                                                                                                                                                                                                      | Source | Status |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------ |
+| The `isDelegatedAdmin` column      | The `users` and `deleted_users` tables hold `is_delegated_admin`. A data directory of 0.5.0 gains the column when it opens, and each of its users reads `false`.                                                                                                                   | Code   | open   |
+| A fixture `isDelegatedAdmin`       | A fixture user accepts `isDelegatedAdmin`, the default is `false`, and one fixture user may hold both flags.                                                                                                                                                                       | Code   | open   |
+| Admin access of a delegated admin  | The admin check of each call reads `is_admin` only, so a delegated admin gets no admin access in the mock.                                                                                                                                                                         | Code   | open   |
+| `makeAdmin` and the delegated flag | `makeAdmin` writes `is_admin` only. No route writes `isDelegatedAdmin`.                                                                                                                                                                                                            | Code   | open   |
+| A kept 0.5.0 data directory        | A domain under `onStart: keep` keeps its 0.5.0 flags until a reset.                                                                                                                                                                                                                | Code   | open   |
+| Rate `superAdmins`                 | It draws super admins from the active staff, beside the three built-in accounts. The default is 2, and the range is a whole number 0 to 20.                                                                                                                                        | Code   | open   |
+| Rate `delegatedAdmins`             | It draws `round(users × rate)` users, at least 1 when the rate is above 0, capped at the staff count. The default is 0.0075.                                                                                                                                                       | Code   | open   |
+| Rate `adminsWithout2Sv`            | It sets `enrolled_in_2sv` on the admins when the opt-in scenario runs. Exactly `round(A × rate)` of the A active admins read `false`, at least 1 when the rate is above 0. The default is 0.1.                                                                                     | Code   | open   |
+| The admin draw                     | It runs last in `seedDomain` from its own streams, so every earlier draw keeps its stream and its order. It changes flag values only: no row count, no `role`, and no `suspended` value.                                                                                           | Code   | open   |
+| The delegated admin set            | The slots fill in this order: a suspended staff user when one exists, the first drawn super admin, then the remaining staff. At a delegated quota of 1 with suspended staff the one delegated admin is suspended, and no user holds both flags; from a quota of 2 both rules hold. | Code   | open   |
+| Two-step values of the admins      | The admins read the value of the second stream, and a non-admin row keeps the value of the scenario stream. Without the opt-in scenario no user holds a two-step value.                                                                                                            | Code   | open   |

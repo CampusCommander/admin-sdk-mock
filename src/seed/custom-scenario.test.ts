@@ -259,10 +259,14 @@ test('the empty tier honors the opt-in seed field', async (t) => {
 });
 
 test('a domain without the seed field hashes as in 0.3.0', () => {
+  // Version 0.6.0 adds the is_delegated_admin column to every row of users and
+  // deleted_users, draws the admin flags, and writes the three admin rates into
+  // the stored specification. These full hashes change. The projected hash test
+  // above leaves all of that out and keeps the bytes of 0.5.0.
   const cases: [Record<string, unknown>, string][] = [
     [
       { tier: 'small', seed: 'same', counts: { devices: 300 } },
-      '0d83feda2e176654d81723832bbbd6094fd44d824c3b6390f5dc193749cbda6c',
+      '1380a005c4502036857aed39be85646842a3463b3bbdf3a522c2e8c198cf47f1',
     ],
     [
       {
@@ -270,11 +274,11 @@ test('a domain without the seed field hashes as in 0.3.0', () => {
         seed: 'hash',
         counts: { schools: 1, students: 12, staff: 3, devices: 5 },
       },
-      '2a81f15472d8be296c55a217dcafe344cd2bc3fb8cb601752d8c03dad4d59751',
+      '2fd4b56c152b9ada8d9022312668efc1cbf979b9f77640b98cd5808008cdcc85',
     ],
     [
       { tier: 'empty', seed: 'hash-empty' },
-      '7e3d82c3b976478e077486ecfa68496a5ef365f83eeec8c3a3d6caf6b1cbad5a',
+      '2273687e97315bf97da0c13464f79353ee5e758734d9ae7eaa86c0075684d549',
     ],
   ];
   for (const [input, expected] of cases) {
@@ -290,6 +294,51 @@ test('a domain without the seed field hashes as in 0.3.0', () => {
       ),
       undefined,
     );
+  }
+});
+
+test('the projected hash keeps the values of 0.5.0 under the admin flags', () => {
+  // Version 0.6.0 changes three flag values and adds two rate keys to the stored
+  // specification. The admin draw of `src/seed/admins.ts` writes them, and the
+  // projection here leaves them out, so the other bytes stay those of 0.5.0.
+  const projected = {
+    skipColumns: ['is_admin', 'is_delegated_admin', 'enrolled_in_2sv'],
+    skipMetaKeys: ['spec'],
+  };
+  const cases: [Record<string, unknown>, boolean, string][] = [
+    [
+      { tier: 'small', seed: 'same', counts: { devices: 300 } },
+      false,
+      'b87d168e94a1fad1f37e357caec1c43a484dd47b213ccc19da60151853023e43',
+    ],
+    [
+      {
+        tier: 'small',
+        seed: 'hash',
+        counts: { schools: 1, students: 12, staff: 3, devices: 5 },
+      },
+      false,
+      '927137d1dfeb001a3649238db41d6bd61303e10dedba5fc8e55ada901fa57fb8',
+    ],
+    [
+      { tier: 'empty', seed: 'hash-empty' },
+      false,
+      '06eaedcc1f2e13892593b788765af66fc2a55e52eec7d2776e4f64edec58daa5',
+    ],
+    [
+      {
+        tier: 'small',
+        seed: 'scenario',
+        counts: { schools: 1, students: 12, staff: 3, devices: 5 },
+        customSchemas: true,
+      },
+      true,
+      'dfcb5002b5e17980bf77f03f2eb6b59befa6ae1c2e802c07f5da597294a2ba01',
+    ],
+  ];
+  for (const [input, custom, expected] of cases) {
+    const { db } = seeded(input, custom);
+    assert.equal(hashDatabase(db, projected), expected, JSON.stringify(input));
   }
 });
 

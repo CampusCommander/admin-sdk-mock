@@ -175,6 +175,27 @@
                   "maximum": 0.1,
                   "default": 0,
                   "description": "The share of devices that never synced. The default seeds none."
+                },
+                "superAdmins": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 20,
+                  "default": 2,
+                  "description": "Active staff users that become super admins, beside the three built-in accounts. A whole number from 0 to 20."
+                },
+                "delegatedAdmins": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 0.05,
+                  "default": 0.0075,
+                  "description": "The share of all seeded users that hold isDelegatedAdmin. A share from 0 to 0.05."
+                },
+                "adminsWithout2Sv": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "default": 0.1,
+                  "description": "The share of the active admins that read isEnrolledIn2Sv false. A share from 0 to 1."
                 }
               }
             },

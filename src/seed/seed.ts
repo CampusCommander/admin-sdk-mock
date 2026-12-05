@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { createRandom } from '../random.ts';
 import { row, transaction } from '../store/sqlite.ts';
+import { seedAdmins } from './admins.ts';
 import { DAY_MS, type SeedContext } from './context.ts';
 import { seedCustomScenario } from './custom-scenario.ts';
 import { seedDevices } from './devices.ts';
@@ -108,6 +109,7 @@ export function seedDomain(
     seedDevices(ctx, index);
     seedGroups(ctx);
     if (options.customSchemas) seedCustomScenario(ctx);
+    seedAdmins(ctx, options.customSchemas === true);
     return index.adminEmail;
   });
   return {

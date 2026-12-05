@@ -33,6 +33,12 @@ export interface Rates {
   noSupportDate?: number;
   /** Share of devices that never synced. A share from 0 to 0.1, and absent means 0. */
   neverSynced?: number;
+  /** Active staff users that become super admins beside the three built-in accounts. A whole number from 0 to 20. */
+  superAdmins: number;
+  /** Share of all seeded users that hold `isDelegatedAdmin`. A share from 0 to 0.05. */
+  delegatedAdmins: number;
+  /** Share of the active admins that read `isEnrolledIn2Sv: false`. A share from 0 to 1. */
+  adminsWithout2Sv: number;
 }
 
 /** The fleet-status rates. A zero share seeds the bytes of 0.4.0, so zero is stored as absent. */
@@ -85,6 +91,9 @@ export const DEFAULT_RATES: Readonly<Rates> = {
   emptyGroups: 0.02,
   groupAliases: 0.1,
   deepGroupChains: 1,
+  superAdmins: 2,
+  delegatedAdmins: 0.0075,
+  adminsWithout2Sv: 0.1,
 };
 
 export class SpecError extends Error {
@@ -220,6 +229,9 @@ export function resolveSpec(input: unknown): ResolvedSpec {
       (number, key) => {
         if (key === 'noSupportDate' || key === 'neverSynced')
           return number >= 0 && number <= 0.1;
+        if (key === 'superAdmins')
+          return Number.isInteger(number) && number >= 0 && number <= 20;
+        if (key === 'delegatedAdmins') return number >= 0 && number <= 0.05;
         if (key === 'deepBranches')
           return Number.isInteger(number) && number >= 0 && number <= 20;
         if (key === 'sectionsPerStudent' || key === 'deepGroupChains')

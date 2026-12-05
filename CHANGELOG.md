@@ -3,6 +3,23 @@
 This file records every notable change to the project.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.0] - 2026-12-05
+
+### Added
+
+- The per-user flag `isDelegatedAdmin`. The `users` and `deleted_users` tables hold `is_delegated_admin`, and a data directory of 0.5.0 gains the column when it opens and reads `false` for every user. A delete and an undelete keep the value. A fixture user accepts `"isDelegatedAdmin": true`, the default is `false`, and one fixture user can hold both flags.
+- The `fields` mask of `users.list` and `users.get`. A mask that selects `isAdmin` and `isDelegatedAdmin` returns both flags with their `false` values, and a mask without them omits both.
+- The seed rates `superAdmins` (default 2, a whole number from 0 to 20), `delegatedAdmins` (default 0.0075, from 0 to 0.05), and `adminsWithout2Sv` (default 0.1, from 0 to 1).
+- The admin draw of `src/seed/admins.ts`. It runs last in `seedDomain`, after the opt-in scenario, from its own streams `admins/<seed>` and `admins-2sv/<seed>`, and it changes flag values only. It draws super admins from the active staff. It fills the delegated slots in this order: a suspended staff user when the staff holds one, the first drawn active super admin, then the remaining staff, active or suspended. At a delegated quota of 1 with suspended staff, the one delegated admin is suspended and no user holds both flags; from a quota of 2 both rules hold. With the opt-in scenario, it sets the two-step value of each admin, and a non-admin row keeps its scenario value. Without the opt-in scenario no user holds a two-step value, as in 0.5.0.
+- The access rule of a delegated admin. The admin check of each call keeps reading `is_admin`, so a delegated admin gets no admin access in the mock. `makeAdmin` keeps writing `is_admin` only, and no route writes `isDelegatedAdmin`.
+- The three rate properties of the configuration schema, with their rows in the configuration guide and the configuration reference.
+- The Admin rulings in `docs/calibration.md`, with the status `open` for each row.
+
+### Changed
+
+- A generated tier with the default rates holds 2 more super admins from its active staff, `round(users × 0.0075)` delegated admins, and a different `enrolled_in_2sv` value on each admin. The user count and each `suspended` value stay those of 0.5.0, and every earlier seed stream keeps its order, so the names, addresses, OUs, devices, groups, and custom values stay those of 0.5.0.
+- A data directory under `onStart: keep` keeps its flags of 0.5.0 until a reset. Its users read the new column as `false`, and the admin draw does not run on a kept domain.
+
 ## [0.5.0] - 2026-12-04
 
 ### Added

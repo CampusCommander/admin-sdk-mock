@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test, { type TestContext } from 'node:test';
 import { issueServiceAccount } from '../auth/accounts.ts';
 import { READ_SCOPES, READ_WRITE_SCOPES } from '../auth/scopes.ts';
@@ -292,6 +293,30 @@ test('keep treats the opt-in custom scenario as part of the specification', (t) 
       JSON.stringify(second),
     );
   }
+});
+
+test('keep opens a 0.5.0 data directory and keeps its admin flags', (t) => {
+  const { dir, mock, entry } = setup(t);
+  const spec = { tier: 'empty', seed: 'keep-admin', name: 'Keep District' };
+  const first = ensureDomain(mock, entry({ spec }), 0, {}, NOW);
+  mock.domains.closeAll();
+  // A 0.5.0 file has no is_delegated_admin column. Its admin flag is a write of
+  // that version, and a kept domain must not draw it again.
+  const file = join(dir, 'data', 'domains', `${first.customerId}.sqlite`);
+  const raw = new DatabaseSync(file);
+  raw.exec('DROP VIEW IF EXISTS users_listed');
+  raw.exec('DROP VIEW IF EXISTS deleted_users_listed');
+  raw.exec('ALTER TABLE users DROP COLUMN is_delegated_admin');
+  raw.exec('ALTER TABLE deleted_users DROP COLUMN is_delegated_admin');
+  raw.exec('UPDATE users SET is_admin = 0');
+  raw.close();
+
+  const again = ensureDomain(mock, entry({ spec }), 0, {}, NOW + 60_000);
+  assert.equal(again.action, 'kept');
+  const domain = mock.domains.get(first.customerId)!;
+  const admin = findUser(domain.db, `admin@${domain.spec.primaryDomain}`)!;
+  assert.equal(admin.is_admin, 0);
+  assert.equal(admin.is_delegated_admin, 0);
 });
 
 test('reset recreates the domain with the current fixtures and keeps a key of this customer', (t) => {
