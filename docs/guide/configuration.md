@@ -200,23 +200,29 @@ The group counts come from seed runs at each tier. The `large` count is the mile
 The `empty` tier holds the primary domain, the student domain when the seed gives it a separate one, the alias domain, the root OU, and one super administrator, `admin@<primary domain>`.
 It takes no `counts` or `rates`. It exists for [fixtures](#fixtures).
 Every other tier also seeds `admin@<primary domain>` as a super administrator. The `ready` event and `GET /info` report it as `adminEmail`.
+The `superAdmins` rate adds super admins from the active staff, and `delegatedAdmins` marks a share of the seeded users as delegated admins.
+The `adminsWithout2Sv` rate sets the two-step value of the admins when `customSchemas` is on.
 
-| Rate                   | Default | Range    | Meaning                                       |
-| ---------------------- | ------- | -------- | --------------------------------------------- |
-| `disabled`             | 0.02    | 0 to 1   | Share of devices with status `DISABLED`.      |
-| `deprovisioned`        | 0.05    | 0 to 1   | Share of devices with status `DEPROVISIONED`. |
-| `misplaced`            | 0.02    | 0 to 1   | Share of devices in a user OU.                |
-| `unassigned`           | 0.15    | 0 to 1   | Share of devices with no assigned user.       |
-| `expired`              | 0.15    | 0 to 1   | Share of devices past their auto-update date. |
-| `suspended`            | 0.04    | 0 to 1   | Share of suspended users.                     |
-| `deepBranches`         | 3       | 0 to 20  | OU branches nested 8 to 12 levels deep.       |
-| `sectionsPerStudent`   | 4       | 0 to 10  | Section groups per student.                   |
-| `externalMemberGroups` | 0.03    | 0 to 1   | Share of groups with outside members.         |
-| `emptyGroups`          | 0.02    | 0 to 0.5 | Share of groups without members.              |
-| `groupAliases`         | 0.10    | 0 to 1   | Share of groups with one alias.               |
-| `deepGroupChains`      | 1       | 0 to 10  | Chains of 8 to 10 nested groups.              |
+| Rate                   | Default | Range         | Meaning                                                                          |
+| ---------------------- | ------- | ------------- | -------------------------------------------------------------------------------- |
+| `disabled`             | 0.02    | 0 to 1        | Share of devices with status `DISABLED`.                                         |
+| `deprovisioned`        | 0.05    | 0 to 1        | Share of devices with status `DEPROVISIONED`.                                    |
+| `misplaced`            | 0.02    | 0 to 1        | Share of devices in a user OU.                                                   |
+| `unassigned`           | 0.15    | 0 to 1        | Share of devices with no assigned user.                                          |
+| `expired`              | 0.15    | 0 to 1        | Share of devices past their auto-update date.                                    |
+| `suspended`            | 0.04    | 0 to 1        | Share of suspended users.                                                        |
+| `deepBranches`         | 3       | 0 to 20       | OU branches nested 8 to 12 levels deep.                                          |
+| `sectionsPerStudent`   | 4       | 0 to 10       | Section groups per student.                                                      |
+| `externalMemberGroups` | 0.03    | 0 to 1        | Share of groups with outside members.                                            |
+| `emptyGroups`          | 0.02    | 0 to 0.5      | Share of groups without members.                                                 |
+| `groupAliases`         | 0.10    | 0 to 1        | Share of groups with one alias.                                                  |
+| `deepGroupChains`      | 1       | 0 to 10       | Chains of 8 to 10 nested groups.                                                 |
+| `superAdmins`          | 2       | whole 0 to 20 | Active staff users that become super admins, beside the three built-in accounts. |
+| `delegatedAdmins`      | 0.0075  | 0 to 0.05     | Share of all seeded users that hold `isDelegatedAdmin`.                          |
+| `adminsWithout2Sv`     | 0.1     | 0 to 1        | Share of the active admins that read `isEnrolledIn2Sv: false`.                   |
 
-`disabled` plus `deprovisioned` must be 1 or less. `deepBranches`, `sectionsPerStudent`, and `deepGroupChains` take whole numbers.
+`disabled` plus `deprovisioned` must be 1 or less. `deepBranches`, `sectionsPerStudent`, `deepGroupChains`, and `superAdmins` take whole numbers.
+An admin is a user with `isAdmin` or `isDelegatedAdmin`. The `adminsWithout2Sv` rate applies only with `customSchemas`.
 
 Every tier except `empty` holds these group families:
 
@@ -452,7 +458,7 @@ The [fixtures example](../../examples/fixtures) asserts a domain like this one t
 | Section    | Fields                                                                                                                                                                                                                      |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `orgUnits` | `path` (required), `description`. The mock creates missing parent OUs.                                                                                                                                                      |
-| `users`    | `primaryEmail`, `givenName`, `familyName` (all required), `orgUnitPath` (default `/`), `isAdmin`, `suspended`, `aliases`, `externalIds` (`{ "value", "type" }`), `id`.                                                      |
+| `users`    | `primaryEmail`, `givenName`, `familyName` (all required), `orgUnitPath` (default `/`), `isAdmin`, `isDelegatedAdmin`, `suspended`, `aliases`, `externalIds` (`{ "value", "type" }`), `id`.                                  |
 | `devices`  | `serialNumber` (required), `model` (from the model catalog), `status` (`ACTIVE`, `DISABLED`, or `DEPROVISIONED`), `orgUnitPath`, `annotatedUser`, `annotatedAssetId`, `annotatedLocation`, `notes`, `lastSync`, `deviceId`. |
 | `groups`   | `email` (required), `name` (default: the local part), `description`, `aliases`, `members`.                                                                                                                                  |
 
