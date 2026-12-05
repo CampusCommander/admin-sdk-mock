@@ -46,6 +46,7 @@ export interface FixtureUser {
   familyName: string;
   orgUnitPath?: string;
   isAdmin?: boolean;
+  isDelegatedAdmin?: boolean;
   suspended?: boolean;
   aliases?: string[];
   externalIds?: { value: string; type?: string }[];
@@ -129,6 +130,7 @@ const FIXTURES_SCHEMA = {
       familyName: STRING,
       orgUnitPath: STRING,
       isAdmin: BOOLEAN,
+      isDelegatedAdmin: BOOLEAN,
       suspended: BOOLEAN,
       aliases: STRINGS,
       externalIds: entries(['value'], { value: STRING, type: STRING }),
@@ -378,7 +380,7 @@ function addUsers(
   seededAt: number,
 ): number {
   const insert = db.prepare(
-    "INSERT INTO users (id, primary_email, given_name, family_name, full_name, org_unit_path, is_admin, suspended, suspension_reason, external_id, role, school, creation_time, last_login_time, ord, external_ids) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'staff', NULL, ?, NULL, ?, ?)",
+    "INSERT INTO users (id, primary_email, given_name, family_name, full_name, org_unit_path, is_admin, is_delegated_admin, suspended, suspension_reason, external_id, role, school, creation_time, last_login_time, ord, external_ids) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'staff', NULL, ?, NULL, ?, ?)",
   );
   const insertAlias = db.prepare(
     'INSERT INTO user_aliases (alias, user_id) VALUES (?, ?)',
@@ -421,6 +423,7 @@ function addUsers(
       `${user.givenName} ${user.familyName}`,
       ou,
       user.isAdmin ? 1 : 0,
+      user.isDelegatedAdmin ? 1 : 0,
       user.suspended ? 1 : 0,
       user.suspended ? 'ADMIN' : null,
       external[0]?.value ?? null,

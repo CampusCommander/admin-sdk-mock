@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS users (
   full_name TEXT NOT NULL,
   org_unit_path TEXT NOT NULL,
   is_admin INTEGER NOT NULL,
+  is_delegated_admin INTEGER NOT NULL DEFAULT 0,
   suspended INTEGER NOT NULL,
   suspension_reason TEXT,
   external_id TEXT,
@@ -99,6 +100,7 @@ CREATE TABLE IF NOT EXISTS deleted_users (
   full_name TEXT NOT NULL,
   org_unit_path TEXT NOT NULL,
   is_admin INTEGER NOT NULL,
+  is_delegated_admin INTEGER NOT NULL DEFAULT 0,
   suspended INTEGER NOT NULL,
   suspension_reason TEXT,
   external_id TEXT,
@@ -165,9 +167,11 @@ const ADDED_COLUMNS: Readonly<
   users: {
     change_password_at_next_login: 'INTEGER NOT NULL DEFAULT 0',
     external_ids: 'TEXT',
+    is_delegated_admin: 'INTEGER NOT NULL DEFAULT 0',
   },
   deleted_users: {
     memberships: "TEXT NOT NULL DEFAULT '[]'",
+    is_delegated_admin: 'INTEGER NOT NULL DEFAULT 0',
   },
 };
 

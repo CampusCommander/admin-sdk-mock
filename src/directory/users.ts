@@ -96,7 +96,7 @@ export function userResource(
     primaryEmail: user.primary_email,
     name,
     isAdmin: user.is_admin === 1,
-    isDelegatedAdmin: false,
+    isDelegatedAdmin: user.is_delegated_admin === 1,
     lastLoginTime: iso(user.last_login_time) ?? NEVER,
     creationTime: iso(user.creation_time),
     ...(deletedAt !== undefined ? { deletionTime: iso(deletedAt) } : {}),
