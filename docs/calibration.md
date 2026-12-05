@@ -1,6 +1,6 @@
 # Calibration record
 
-Updated: 2026-11-16.
+Updated: 2026-12-04.
 
 | Value                                 | Default                         | Evidence                                                                                | Status         |
 | ------------------------------------- | ------------------------------- | --------------------------------------------------------------------------------------- | -------------- |
@@ -230,3 +230,19 @@ Rows with the status `verified by live check L2` or `verified by live check L3` 
 | `customSchemas` in a write answer   | The answer of `users.patch` and `users.update` holds `customSchemas` with every value of the user. Google's answer held the key among 25 top-level keys. L3 recorded no value of it.                                                                            | Live check L3 | open                      |
 | Read after a value write            | The mock shows a written value at the next read. Google's read right after the answer showed no value, and its read 1 second later showed every value.                                                                                                          | Live check L3 | verified by live check L3 |
 | A field that widens                 | A single-valued field that becomes multi-valued keeps each value as a list of one entry `{ "value": ... }`.                                                                                                                                                     | Live check L3 | verified by live check L3 |
+
+## Fleet Status rulings
+
+No live check has observed such a device. The owner's domain held 0 ChromeOS devices on 2026-12-04.
+
+| Value                                    | Mock behavior                                                                                                                | Source | Status |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------ | ------ |
+| A device without a support date          | The list, the get, and each batch part omit `autoUpdateExpiration` and `autoUpdateThrough`.                                  | Code   | open   |
+| `osVersionCompliance` without a date     | A frozen OS version answers `notCompliant`. Every other OS version answers `compliant`.                                      | Code   | open   |
+| Fixture device `autoUpdateThrough: null` | The device row holds no support date. A device without the null value keeps the date of its model.                           | Code   | open   |
+| Fixture device `lastSync: null`          | The device answer omits `lastSync`, and the device has no telemetry report.                                                  | Code   | open   |
+| An absent fixture `lastSync`             | The device takes the generated time, one day before the seed time.                                                           | Code   | open   |
+| `lastSync` sort and filter               | A device without a time sorts as `COALESCE(last_sync, 0)`. A `sync:` range leaves it out and keeps every device with a time. | Code   | open   |
+| Rates `noSupportDate`, `neverSynced`     | Each takes a share from 0 to 0.1. The default of each is 0. Each choice draws from its own `random.fork(...)`.               | Code   | open   |
+| Both shares at 0                         | The seed writes the devices, the users, and the reports of 0.4.0, byte for byte.                                             | Code   | open   |
+| A seeded device that never synced        | It holds no recent user and no activity time.                                                                                | Code   | open   |
