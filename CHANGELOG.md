@@ -3,6 +3,16 @@
 This file records every notable change to the project.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.5.0] - 2026-12-04
+
+### Added
+
+- Devices without a support date. The device row holds a nullable support date, and a null date omits `autoUpdateExpiration` and `autoUpdateThrough` from the list, the get, and each batch part. `osVersionCompliance` then follows the OS version alone. A fixture device accepts `"autoUpdateThrough": null`, and any other value keeps the date of its model.
+- Devices that never synced. A fixture device accepts `"lastSync": null`, and its answer then omits `lastSync` with no telemetry report. An absent fixture value keeps the generated time. The `lastSync` sort and filter keep their answers for devices with a time.
+- The seed rates `noSupportDate` and `neverSynced`. Each takes a share from 0 to 0.1, the default is 0, and each choice draws from its own `random.fork(...)`. A device that never synced holds no recent user and no activity time. Both shares at 0 seed the devices, the users, and the reports of 0.4.0, byte for byte.
+- The `noSupportDate` and `neverSynced` properties of the configuration schema, with their rows in the configuration reference.
+- The Fleet Status rulings in `docs/calibration.md`, with the status `open` for each row.
+
 ## [0.4.0] - 2026-11-16
 
 ### Added
