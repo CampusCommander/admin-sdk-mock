@@ -61,7 +61,10 @@ export interface FixtureDevice {
   annotatedAssetId?: string;
   annotatedLocation?: string;
   notes?: string;
-  lastSync?: string;
+  /** A time, or null for a device that never synced. An absent value generates a time. */
+  lastSync?: string | null;
+  /** Null omits the support date. Any other value keeps the model's date. */
+  autoUpdateThrough?: string | null;
   deviceId?: string;
 }
 
@@ -140,7 +143,8 @@ const FIXTURES_SCHEMA = {
       annotatedAssetId: STRING,
       annotatedLocation: STRING,
       notes: STRING,
-      lastSync: STRING,
+      lastSync: { anyOf: [{ type: 'null' }, STRING] },
+      autoUpdateThrough: { anyOf: [{ type: 'null' }, STRING] },
       deviceId: STRING,
     }),
     groups: entries(['email'], {
@@ -468,19 +472,24 @@ function addDevices(
     const lastSync =
       device.lastSync === undefined
         ? seededAt - DAY_MS
-        : Date.parse(device.lastSync);
+        : device.lastSync === null
+          ? null
+          : Date.parse(device.lastSync);
+    const syncTime = lastSync ?? seededAt - DAY_MS;
     const firstEnrollment = enrollmentTime(
       random,
       info,
       seededAt,
-      lastSync - DAY_MS,
+      syncTime - DAY_MS,
     );
     const currentOs = random.weighted(CURRENT_OS);
     const osVersion = EXPIRED_MODELS.includes(info)
       ? frozenOs(info.aue)
       : currentOs;
     const recent =
-      device.annotatedUser !== undefined && status !== 'DEPROVISIONED'
+      lastSync !== null &&
+      device.annotatedUser !== undefined &&
+      status !== 'DEPROVISIONED'
         ? [device.annotatedUser]
         : [];
     const activity = random.int(0, 6 * 3_600_000);
@@ -505,9 +514,9 @@ function addDevices(
       platform_version: platformVersion(osVersion, info),
       firmware_version: firmwareVersion(random, info),
       boot_mode: 'Verified',
-      aue: aueMs(info.aue),
+      aue: device.autoUpdateThrough === null ? null : aueMs(info.aue),
       recent_users: recent.length > 0 ? JSON.stringify(recent) : null,
-      last_user_activity: recent.length > 0 ? lastSync - activity : null,
+      last_user_activity: recent.length > 0 ? syncTime - activity : null,
       has_battery: 1,
       ram_total: info.ramGb * 1024 ** 3,
       storage_total: info.storageGb * 1_000_000_000,
@@ -516,7 +525,7 @@ function addDevices(
       deprovision_reason: status === 'DEPROVISIONED' ? reason : null,
       last_deprovision:
         status === 'DEPROVISIONED'
-          ? Math.min(lastSync + deprovisionDays * DAY_MS, seededAt)
+          ? Math.min(syncTime + deprovisionDays * DAY_MS, seededAt)
           : null,
       category: 'one-to-one',
       misplaced: 0,

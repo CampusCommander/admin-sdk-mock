@@ -117,6 +117,25 @@ test('the group rates have their spec defaults and ranges', () => {
     );
 });
 
+test('the fleet-status rates default to zero and take 0 to 0.1', () => {
+  const spec = resolveSpec({ tier: 'small', seed: 'fleet' });
+  assert.equal(spec.rates.noSupportDate ?? 0, 0);
+  assert.equal(spec.rates.neverSynced ?? 0, 0);
+  const custom = resolveSpec({
+    tier: 'small',
+    seed: 'fleet',
+    rates: { noSupportDate: 0.1, neverSynced: 0.006 },
+  });
+  assert.equal(custom.rates.noSupportDate, 0.1);
+  assert.equal(custom.rates.neverSynced, 0.006);
+  for (const rates of [{ noSupportDate: 0.101 }, { neverSynced: -0.001 }])
+    assert.throws(
+      () => resolveSpec({ tier: 'small', seed: 'fleet', rates }),
+      SpecError,
+      JSON.stringify(rates),
+    );
+});
+
 test('the group rates do not change any derived identity value', () => {
   const plain = resolveSpec({ tier: 'small', seed: 'identity' });
   const tuned = resolveSpec({

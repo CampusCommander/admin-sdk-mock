@@ -362,6 +362,11 @@ export const PLATFORM_FOR_OS: Readonly<Record<string, string>> = {
 };
 
 /** The last OS version that an expired model received. */
+export const FROZEN_OS_VERSIONS: readonly string[] = [
+  '91.0.4472.147',
+  '103.0.5060.132',
+];
+
 export function frozenOs(aue: string): string {
-  return aue < '2022-01' ? '91.0.4472.147' : '103.0.5060.132';
+  return aue < '2022-01' ? FROZEN_OS_VERSIONS[0] : FROZEN_OS_VERSIONS[1];
 }

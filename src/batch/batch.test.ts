@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { READ_SCOPES } from '../auth/scopes.ts';
-import { rows } from '../store/sqlite.ts';
+import { parseFixtures } from '../seed/fixtures.ts';
+import { row, rows } from '../store/sqlite.ts';
 import {
   grantToken,
   seedTestDomain,
@@ -177,4 +178,59 @@ test('oversized and malformed batches fail with 400', async (t) => {
       .status,
     400,
   );
+});
+
+test('a batch part omits a null support date and a null last sync', async (t) => {
+  const harness = await startHarness();
+  t.after(() => harness.close());
+  const { domain } = harness.mock.domains.create(
+    { tier: 'empty', seed: 'batch-null', name: 'Batch District' },
+    harness.mock.clock.now(),
+    {
+      fixtures: {
+        file: 'inline.json',
+        data: parseFixtures(
+          {
+            devices: [
+              {
+                serialNumber: 'SN-NULL',
+                autoUpdateThrough: null,
+                lastSync: null,
+              },
+            ],
+          },
+          'inline.json',
+        ),
+      },
+    },
+  );
+  const token = grantToken(harness, domain, READ_SCOPES);
+  const id = row<{ device_id: string }>(
+    domain.db
+      .prepare("SELECT device_id FROM devices WHERE serial_number = 'SN-NULL'")
+      .get(),
+  )!.device_id;
+  const response = await harness.request({
+    host: 'www.googleapis.com',
+    path: '/batch/admin/directory_v1',
+    method: 'POST',
+    headers: { 'content-type': 'multipart/mixed; boundary=b' },
+    body: body([
+      {
+        id: 'null-device',
+        line: `GET /admin/directory/v1/customer/${domain.customerId}/devices/chromeos/${id}`,
+      },
+    ]),
+    token,
+  });
+  assert.equal(response.status, 200);
+  const [part] = parseResponse(
+    String(response.headers['content-type']),
+    response.text,
+  );
+  assert.equal(part.status, 200);
+  const device = JSON.parse(part.body) as Record<string, unknown>;
+  assert.equal(device.deviceId, id);
+  for (const field of ['autoUpdateExpiration', 'autoUpdateThrough', 'lastSync'])
+    assert.equal(Object.hasOwn(device, field), false, field);
 });

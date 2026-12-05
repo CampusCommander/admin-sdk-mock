@@ -160,7 +160,23 @@
             },
             "rates": {
               "type": "object",
-              "description": "Overrides of the scenario rates."
+              "description": "Overrides of the scenario rates.",
+              "properties": {
+                "noSupportDate": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 0.1,
+                  "default": 0,
+                  "description": "The share of devices without a support date. The default seeds none."
+                },
+                "neverSynced": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 0.1,
+                  "default": 0,
+                  "description": "The share of devices that never synced. The default seeds none."
+                }
+              }
             },
             "customSchemas": {
               "type": "boolean",
