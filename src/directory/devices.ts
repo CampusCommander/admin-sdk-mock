@@ -1,6 +1,7 @@
 import { settleCommands } from './command-effects.ts';
 import type { ApiResponse, Call, OpenDomain } from '../http/types.ts';
 import type { StoredDevice } from '../seed/devices.ts';
+import { FROZEN_OS_VERSIONS } from '../seed/models.ts';
 import { deviceReports } from '../seed/reports.ts';
 import {
   decodePageToken,
@@ -47,6 +48,18 @@ const ORDER_BY: Readonly<Record<string, SortKey>> = {
 const PROJECTION = { basic: 'BASIC', full: 'FULL' } as const;
 const SORT_ORDER = { ascending: 'ASC', descending: 'DESC' } as const;
 
+/**
+ * Google's compliance class. A device with a support date compares that date with the seed
+ * time. A device without one follows its OS version only.
+ */
+function osVersionCompliance(device: StoredDevice, seededAt: number): string {
+  const expired =
+    device.aue === null
+      ? FROZEN_OS_VERSIONS.includes(device.os_version)
+      : device.aue < seededAt;
+  return expired ? 'notCompliant' : 'compliant';
+}
+
 /** Render one stored device as a Directory API ChromeOsDevice. */
 export function deviceResource(
   device: StoredDevice,
@@ -82,10 +95,13 @@ export function deviceResource(
     bootMode: device.boot_mode,
     orgUnitPath: device.org_unit_path,
     orgUnitId: device.org_unit_id.replace(/^id:/, ''),
-    autoUpdateExpiration: String(device.aue),
-    autoUpdateThrough: iso(device.aue)!.slice(0, 10),
-    osVersionCompliance:
-      device.aue < domain.record.seededAt ? 'notCompliant' : 'compliant',
+    ...(device.aue === null
+      ? {}
+      : {
+          autoUpdateExpiration: String(device.aue),
+          autoUpdateThrough: iso(device.aue)!.slice(0, 10),
+        }),
+    osVersionCompliance: osVersionCompliance(device, domain.record.seededAt),
     deviceLicenseType: device.license_type,
     chromeOsType: 'chromeOs',
     systemRamTotal: String(device.ram_total),

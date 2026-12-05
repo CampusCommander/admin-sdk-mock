@@ -33,7 +33,7 @@ export interface StoredDevice {
   platform_version: string;
   firmware_version: string;
   boot_mode: string;
-  aue: number;
+  aue: number | null;
   recent_users: string | null;
   last_user_activity: number | null;
   has_battery: number;
@@ -167,6 +167,8 @@ export function seedDevices(ctx: SeedContext, users: UserIndex): void {
     random.fork('school'),
   );
   const assetPrefix = random.pick(['', 'CB', 'A-', 'TAG-']);
+  const noSupportDate = random.fork('no-support-date');
+  const neverSynced = random.fork('never-synced');
   const serials = new Set<string>();
   const insert = db.prepare(
     `INSERT INTO devices (${DEVICE_COLUMNS.join(', ')}) VALUES (${DEVICE_COLUMNS.map(() => '?').join(', ')})`,
@@ -197,6 +199,8 @@ export function seedDevices(ctx: SeedContext, users: UserIndex): void {
       ),
     );
     const misplaced = random.chance(rates.misplaced);
+    const undated = noSupportDate.chance(rates.noSupportDate ?? 0);
+    const unsynced = neverSynced.chance(rates.neverSynced ?? 0);
     const deep =
       !misplaced && layout.deepDeviceOus.length > 0 && random.chance(0.02);
     const ou = misplaced
@@ -225,6 +229,8 @@ export function seedDevices(ctx: SeedContext, users: UserIndex): void {
         random.pick(students),
       );
     if (status === 'DEPROVISIONED') recent = [];
+    // A device that never synced reports no recent user and no activity time.
+    if (unsynced) recent = [];
 
     const firstEnrollment = enrollmentTime(
       random,
@@ -276,7 +282,7 @@ export function seedDevices(ctx: SeedContext, users: UserIndex): void {
           ])
         : null,
       notes: random.chance(0.05) ? random.pick(NOTES) : null,
-      last_sync: lastSync,
+      last_sync: unsynced ? null : lastSync,
       first_enrollment_time: firstEnrollment,
       last_enrollment_time: lastEnrollment,
       ...macAddresses(random),
@@ -284,7 +290,7 @@ export function seedDevices(ctx: SeedContext, users: UserIndex): void {
       platform_version: platformVersion(osVersion, info),
       firmware_version: firmwareVersion(random, info),
       boot_mode: random.chance(0.005) ? 'Dev' : 'Verified',
-      aue: aueMs(info.aue),
+      aue: undated ? null : aueMs(info.aue),
       recent_users: recent.length > 0 ? JSON.stringify(recent) : null,
       last_user_activity:
         recent.length > 0 ? lastSync - random.int(0, 6 * 3_600_000) : null,

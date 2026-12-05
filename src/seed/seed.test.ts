@@ -126,3 +126,37 @@ test('the same specification and seeding time produce identical data', () => {
     hashDatabase(seeded({ ...small, seed: 'different' }).db),
   );
 });
+
+test('the fleet-status rates seed a device without a support date or a sync', () => {
+  const input = {
+    tier: 'small',
+    seed: 'fleet',
+    rates: { noSupportDate: 0.012, neverSynced: 0.006 },
+  };
+  const { db } = seeded(input);
+  const count = (where: string) =>
+    Number(
+      row<{ n: number }>(
+        db.prepare(`SELECT count(*) AS n FROM devices WHERE ${where}`).get(),
+      )?.n,
+    );
+  assert.ok(count('aue IS NULL') >= 1, 'a device without a support date');
+  assert.ok(count('last_sync IS NULL') >= 1, 'a device that never synced');
+  assert.equal(
+    count(
+      'last_sync IS NULL AND (recent_users IS NOT NULL OR last_user_activity IS NOT NULL)',
+    ),
+    0,
+  );
+  assert.equal(hashDatabase(seeded(input).db), hashDatabase(db));
+});
+
+test('zero fleet-status rates seed the bytes of 0.4.0', () => {
+  const base = { tier: 'small', seed: 'fleet-zero', counts: { devices: 300 } };
+  assert.equal(
+    hashDatabase(
+      seeded({ ...base, rates: { noSupportDate: 0, neverSynced: 0 } }).db,
+    ),
+    hashDatabase(seeded(base).db),
+  );
+});

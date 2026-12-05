@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { READ_SCOPES } from '../auth/scopes.ts';
 import { NO_OVERRIDES } from '../http/types.ts';
+import { parseFixtures } from '../seed/fixtures.ts';
 import { buildLayout } from '../seed/layout.ts';
+import { CURRENT_MODELS, EXPIRED_MODELS } from '../seed/models.ts';
 import { row, rows } from '../store/sqlite.ts';
 import {
   grantToken,
@@ -22,8 +24,59 @@ interface Device {
   deviceId: string;
   serialNumber: string;
   lastSync: string;
+  autoUpdateExpiration?: string;
+  autoUpdateThrough?: string;
+  osVersionCompliance?: string;
   recentUsers?: unknown[];
   activeTimeRanges?: unknown[];
+}
+
+type DeviceBody = Record<string, unknown> & { serialNumber: string };
+
+/** Seed an empty domain with hand-written fixture devices and grant a read token. */
+async function fixtureSetup(
+  t: import('node:test').TestContext,
+  devices: Record<string, unknown>[],
+) {
+  const harness = await startHarness();
+  t.after(() => harness.close());
+  const { domain } = harness.mock.domains.create(
+    { tier: 'empty', seed: 'device-fixtures', name: 'Fixture District' },
+    harness.mock.clock.now(),
+    {
+      fixtures: {
+        file: 'inline.json',
+        data: parseFixtures({ devices }, 'inline.json'),
+      },
+    },
+  );
+  const token = grantToken(harness, domain, READ_SCOPES);
+  const list = (query: Record<string, string | number> = {}) =>
+    harness.request({ host: 'admin.googleapis.com', path: LIST, token, query });
+  const get = (id: string) =>
+    harness.request({
+      host: 'admin.googleapis.com',
+      path: `${LIST}/${id}`,
+      token,
+    });
+  const devicesBySerial = async (
+    query: Record<string, string | number> = {},
+  ) => {
+    const body = (await list(query)).json();
+    return new Map<string, DeviceBody>(
+      (body.chromeosdevices as DeviceBody[]).map((device) => [
+        device.serialNumber,
+        device,
+      ]),
+    );
+  };
+  const idOf = (serialNumber: string) =>
+    row<{ device_id: string }>(
+      domain.db
+        .prepare('SELECT device_id FROM devices WHERE serial_number = ?')
+        .get(serialNumber),
+    )!.device_id;
+  return { harness, domain, token, list, get, devicesBySerial, idOf };
 }
 
 async function setup(t: import('node:test').TestContext) {
@@ -247,4 +300,110 @@ test('a forged page token with a short cursor answers 400, not 500', async (t) =
     });
     assert.equal(response.status, 400, response.text);
   }
+});
+
+test('a device without a support date answers neither update field', async (t) => {
+  const { devicesBySerial, get, idOf } = await fixtureSetup(t, [
+    {
+      serialNumber: 'SN-UNDATED',
+      model: CURRENT_MODELS[0].name,
+      autoUpdateThrough: null,
+    },
+    { serialNumber: 'SN-DATED', model: CURRENT_MODELS[0].name },
+  ]);
+  const listed = await devicesBySerial();
+  const undated = listed.get('SN-UNDATED')!;
+  assert.equal(Object.hasOwn(undated, 'autoUpdateExpiration'), false);
+  assert.equal(Object.hasOwn(undated, 'autoUpdateThrough'), false);
+  const dated = listed.get('SN-DATED')!;
+  assert.equal(typeof dated.autoUpdateExpiration, 'string');
+  assert.match(String(dated.autoUpdateThrough), /^\d{4}-\d{2}-\d{2}$/);
+  const got = (await get(idOf('SN-UNDATED'))).json() as DeviceBody;
+  assert.equal(Object.hasOwn(got, 'autoUpdateExpiration'), false);
+  assert.equal(Object.hasOwn(got, 'autoUpdateThrough'), false);
+});
+
+test('a device without a support date follows its OS version compliance', async (t) => {
+  const expired = EXPIRED_MODELS[0].name;
+  const current = CURRENT_MODELS[0].name;
+  const { devicesBySerial } = await fixtureSetup(t, [
+    {
+      serialNumber: 'SN-EXPIRED-UNDATED',
+      model: expired,
+      autoUpdateThrough: null,
+    },
+    {
+      serialNumber: 'SN-CURRENT-UNDATED',
+      model: current,
+      autoUpdateThrough: null,
+    },
+    { serialNumber: 'SN-EXPIRED-DATED', model: expired },
+    { serialNumber: 'SN-CURRENT-DATED', model: current },
+  ]);
+  const listed = await devicesBySerial();
+  assert.equal(
+    listed.get('SN-EXPIRED-UNDATED')!.osVersionCompliance,
+    'notCompliant',
+  );
+  assert.equal(
+    listed.get('SN-CURRENT-UNDATED')!.osVersionCompliance,
+    'compliant',
+  );
+  assert.equal(
+    listed.get('SN-EXPIRED-DATED')!.osVersionCompliance,
+    'notCompliant',
+  );
+  assert.equal(
+    listed.get('SN-CURRENT-DATED')!.osVersionCompliance,
+    'compliant',
+  );
+});
+
+test('a device that never synced answers no lastSync and no telemetry report', async (t) => {
+  const { devicesBySerial, get, harness, token, idOf, domain } =
+    await fixtureSetup(t, [
+      { serialNumber: 'SN-NEVER', lastSync: null },
+      { serialNumber: 'SN-SYNCED', lastSync: '2026-10-01T08:00:00.000Z' },
+    ]);
+  const listed = await devicesBySerial();
+  const never = listed.get('SN-NEVER')!;
+  assert.equal(Object.hasOwn(never, 'lastSync'), false);
+  assert.equal(Object.hasOwn(never, 'activeTimeRanges'), false);
+  assert.equal(Object.hasOwn(never, 'recentUsers'), false);
+  const synced = listed.get('SN-SYNCED')!;
+  assert.equal(synced.lastSync, '2026-10-01T08:00:00.000Z');
+  assert.ok(Array.isArray(synced.activeTimeRanges));
+  const got = (await get(idOf('SN-NEVER'))).json() as DeviceBody;
+  assert.equal(Object.hasOwn(got, 'lastSync'), false);
+  const id = idOf('SN-NEVER');
+  const telemetry = await harness.request({
+    host: 'chromemanagement.googleapis.com',
+    path: `/v1/customers/my_customer/telemetry/devices/${id}`,
+    token,
+    query: { readMask: 'name,batteryInfo,batteryStatusReport' },
+  });
+  assert.equal(telemetry.status, 200, telemetry.text);
+  const report = telemetry.json() as Record<string, unknown>;
+  assert.equal(
+    report.name,
+    `customers/${domain.customerId}/telemetry/devices/${id}`,
+  );
+  assert.equal(Object.hasOwn(report, 'batteryInfo'), false);
+  assert.equal(Object.hasOwn(report, 'batteryStatusReport'), false);
+});
+
+test('a last-sync filter keeps its answers for devices with a time', async (t) => {
+  const { devicesBySerial } = await fixtureSetup(t, [
+    { serialNumber: 'SN-NEVER', lastSync: null },
+    { serialNumber: 'SN-OLD', lastSync: '2026-01-01T00:00:00.000Z' },
+    { serialNumber: 'SN-NEW', lastSync: '2026-06-01T00:00:00.000Z' },
+  ]);
+  const after = await devicesBySerial({ query: 'sync:2026-05-01..' });
+  assert.deepEqual([...after.keys()], ['SN-NEW']);
+  const before = await devicesBySerial({ query: 'sync:..2026-02-01' });
+  assert.deepEqual([...before.keys()], ['SN-OLD']);
+  const all = await devicesBySerial();
+  assert.equal(all.size, 3);
+  const sorted = await devicesBySerial({ orderBy: 'lastSync' });
+  assert.deepEqual([...sorted.keys()], ['SN-NEVER', 'SN-OLD', 'SN-NEW']);
 });

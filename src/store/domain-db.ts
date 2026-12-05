@@ -72,7 +72,7 @@ CREATE TABLE IF NOT EXISTS devices (
   platform_version TEXT NOT NULL,
   firmware_version TEXT NOT NULL,
   boot_mode TEXT NOT NULL,
-  aue INTEGER NOT NULL,
+  aue INTEGER,
   recent_users TEXT,
   last_user_activity INTEGER,
   has_battery INTEGER NOT NULL,

@@ -16,7 +16,7 @@ import {
   parseFixtures,
 } from './fixtures.ts';
 import { ouId } from './layout.ts';
-import { CURRENT_MODELS } from './models.ts';
+import { aueMs, CURRENT_MODELS, MODEL_BY_NAME } from './models.ts';
 import { deviceReports } from './reports.ts';
 import { seedDomain } from './seed.ts';
 import { resolveSpec, type ResolvedSpec } from './spec.ts';
@@ -331,6 +331,68 @@ test('a device fixture fills every column from its serial number', () => {
       })),
     ),
     [`${FILE}: devices[0].model names no model in the catalog.`],
+  );
+});
+
+test('a fixture device without a support date stores no date', () => {
+  const model = CURRENT_MODELS[0].name;
+  const fixtures = () => ({
+    devices: [
+      { serialNumber: 'SN-UNDATED', model, autoUpdateThrough: null },
+      {
+        serialNumber: 'SN-OTHER-VALUE',
+        model,
+        autoUpdateThrough: '2027-06-30',
+      },
+    ],
+  });
+  const { db } = applied(fixtures);
+  const [undated, other] = plain(db, 'SELECT * FROM devices ORDER BY ord');
+  assert.equal(undated.aue, null);
+  assert.equal(other.aue, aueMs(MODEL_BY_NAME.get(model)!.aue));
+  assert.deepEqual(
+    plain(applied(fixtures).db, 'SELECT * FROM devices ORDER BY ord'),
+    [undated, other],
+  );
+});
+
+test('a fixture device that never synced stores no sync, user, or activity', () => {
+  const fixtures = () => ({
+    devices: [
+      {
+        serialNumber: 'SN-NEVER',
+        lastSync: null,
+        annotatedUser: `pat@${PRIMARY}`,
+      },
+      {
+        serialNumber: 'SN-SYNCED',
+        lastSync: '2026-10-01T08:00:00.000Z',
+        annotatedUser: `pat@${PRIMARY}`,
+      },
+    ],
+  });
+  const { db } = applied(fixtures);
+  const [never, synced] = plain(db, 'SELECT * FROM devices ORDER BY ord');
+  assert.equal(never.last_sync, null);
+  assert.equal(never.recent_users, null);
+  assert.equal(never.last_user_activity, null);
+  assert.ok(Number(never.first_enrollment_time) <= SEEDED_AT);
+  assert.equal(synced.last_sync, Date.parse('2026-10-01T08:00:00.000Z'));
+  assert.equal(synced.recent_users, JSON.stringify([`pat@${PRIMARY}`]));
+  assert.ok(Number(synced.last_user_activity) <= Number(synced.last_sync));
+});
+
+test('the new fixture device values take a null or a string', () => {
+  assert.deepEqual(
+    errorsOf(() =>
+      applied(() => ({
+        devices: [{ serialNumber: 'SN-1', autoUpdateThrough: 5, lastSync: 5 }],
+      })),
+    ),
+    [
+      `${FILE}: devices[0].autoUpdateThrough must match one of the allowed forms.`,
+      `${FILE}: devices[0].lastSync must match one of the allowed forms.`,
+    ],
   );
 });
 

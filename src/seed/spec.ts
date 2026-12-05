@@ -29,7 +29,14 @@ export interface Rates {
   groupAliases: number;
   /** Chains of 8 to 10 nested groups. A whole number from 0 to 10. */
   deepGroupChains: number;
+  /** Share of devices without a support date. A share from 0 to 0.1, and absent means 0. */
+  noSupportDate?: number;
+  /** Share of devices that never synced. A share from 0 to 0.1, and absent means 0. */
+  neverSynced?: number;
 }
+
+/** The fleet-status rates. A zero share seeds the bytes of 0.4.0, so zero is stored as absent. */
+export const FLEET_RATES = ['noSupportDate', 'neverSynced'] as const;
 
 export interface SeedSpec {
   tier: Tier;
@@ -209,8 +216,10 @@ export function resolveSpec(input: unknown): ResolvedSpec {
     ...numbers(
       spec.rates,
       'rates',
-      Object.keys(DEFAULT_RATES),
+      [...Object.keys(DEFAULT_RATES), ...FLEET_RATES],
       (number, key) => {
+        if (key === 'noSupportDate' || key === 'neverSynced')
+          return number >= 0 && number <= 0.1;
         if (key === 'deepBranches')
           return Number.isInteger(number) && number >= 0 && number <= 20;
         if (key === 'sectionsPerStudent' || key === 'deepGroupChains')
@@ -220,6 +229,8 @@ export function resolveSpec(input: unknown): ResolvedSpec {
       },
     ),
   } as Rates;
+  // A zero share changes no seeded byte, so the resolved specification stores it as absent.
+  for (const key of FLEET_RATES) if (rates[key] === 0) delete rates[key];
   if (rates.disabled + rates.deprovisioned > 1)
     throw new SpecError(
       'rates.disabled plus rates.deprovisioned must be 1 or less.',
