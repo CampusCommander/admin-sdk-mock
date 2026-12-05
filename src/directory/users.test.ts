@@ -113,7 +113,10 @@ test('orderBy familyName sorts across pages', async (t) => {
 test('query clauses match the stored data', async (t) => {
   const { all, count, one, domain } = await setup(t);
   assert.equal((await all({ query: `email=${adminOf(domain)}` })).length, 1);
-  assert.equal((await all({ query: 'isAdmin=true' })).length, 3);
+  assert.equal(
+    (await all({ query: 'isAdmin=true' })).length,
+    count('is_admin = 1'),
+  );
   assert.equal(
     (await all({ query: 'isSuspended=true' })).length,
     count('suspended = 1'),

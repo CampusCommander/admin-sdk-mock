@@ -260,12 +260,13 @@ test('the empty tier honors the opt-in seed field', async (t) => {
 
 test('a domain without the seed field hashes as in 0.3.0', () => {
   // Version 0.6.0 adds the is_delegated_admin column to every row of users and
-  // deleted_users, so these full hashes change. The projected hash test above
-  // leaves that column out and keeps the bytes of 0.5.0.
+  // deleted_users, draws the admin flags, and writes the three admin rates into
+  // the stored specification. These full hashes change. The projected hash test
+  // above leaves all of that out and keeps the bytes of 0.5.0.
   const cases: [Record<string, unknown>, string][] = [
     [
       { tier: 'small', seed: 'same', counts: { devices: 300 } },
-      '836f69631a6ed10f6d1aa1b925ca58149937e8a5149aa630bfe39c80a5bd4698',
+      '1380a005c4502036857aed39be85646842a3463b3bbdf3a522c2e8c198cf47f1',
     ],
     [
       {
@@ -273,11 +274,11 @@ test('a domain without the seed field hashes as in 0.3.0', () => {
         seed: 'hash',
         counts: { schools: 1, students: 12, staff: 3, devices: 5 },
       },
-      '7de58eb8d149bf2d97633d795f7d25b181a0f325dd72c9c1d51268a7e18c86b0',
+      '2fd4b56c152b9ada8d9022312668efc1cbf979b9f77640b98cd5808008cdcc85',
     ],
     [
       { tier: 'empty', seed: 'hash-empty' },
-      '418c6618345e92cffa3d9f9360fc0dd737a8656e39b11277f4e25bddbdd019d1',
+      '2273687e97315bf97da0c13464f79353ee5e758734d9ae7eaa86c0075684d549',
     ],
   ];
   for (const [input, expected] of cases) {
