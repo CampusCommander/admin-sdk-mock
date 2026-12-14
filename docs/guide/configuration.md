@@ -220,9 +220,16 @@ The `adminsWithout2Sv` rate sets the two-step value of the admins when `customSc
 | `superAdmins`          | 2       | whole 0 to 20 | Active staff users that become super admins, beside the three built-in accounts. |
 | `delegatedAdmins`      | 0.0075  | 0 to 0.05     | Share of all seeded users that hold `isDelegatedAdmin`.                          |
 | `adminsWithout2Sv`     | 0.1     | 0 to 1        | Share of the active admins that read `isEnrolledIn2Sv: false`.                   |
+| `noSupportDate`        | 0       | 0 to 0.1      | Share of devices without a support date.                                         |
+| `neverSynced`          | 0       | 0 to 0.1      | Share of devices that never synced.                                              |
 
 `disabled` plus `deprovisioned` must be 1 or less. `deepBranches`, `sectionsPerStudent`, `deepGroupChains`, and `superAdmins` take whole numbers.
 An admin is a user with `isAdmin` or `isDelegatedAdmin`. The `adminsWithout2Sv` rate applies only with `customSchemas`.
+
+A device without a support date answers no `autoUpdateExpiration` and no `autoUpdateThrough`.
+Its `osVersionCompliance` follows its OS version alone.
+A device that never synced answers no `lastSync` and has no telemetry report.
+It holds no recent user and no activity time.
 
 Every tier except `empty` holds these group families:
 
@@ -455,12 +462,12 @@ The [fixtures example](../../examples/fixtures) asserts a domain like this one t
 
 ### Fields
 
-| Section    | Fields                                                                                                                                                                                                                      |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `orgUnits` | `path` (required), `description`. The mock creates missing parent OUs.                                                                                                                                                      |
-| `users`    | `primaryEmail`, `givenName`, `familyName` (all required), `orgUnitPath` (default `/`), `isAdmin`, `isDelegatedAdmin`, `suspended`, `aliases`, `externalIds` (`{ "value", "type" }`), `id`.                                  |
-| `devices`  | `serialNumber` (required), `model` (from the model catalog), `status` (`ACTIVE`, `DISABLED`, or `DEPROVISIONED`), `orgUnitPath`, `annotatedUser`, `annotatedAssetId`, `annotatedLocation`, `notes`, `lastSync`, `deviceId`. |
-| `groups`   | `email` (required), `name` (default: the local part), `description`, `aliases`, `members`.                                                                                                                                  |
+| Section    | Fields                                                                                                                                                                                                                                           |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `orgUnits` | `path` (required), `description`. The mock creates missing parent OUs.                                                                                                                                                                           |
+| `users`    | `primaryEmail`, `givenName`, `familyName` (all required), `orgUnitPath` (default `/`), `isAdmin`, `isDelegatedAdmin`, `suspended`, `aliases`, `externalIds` (`{ "value", "type" }`), `id`.                                                       |
+| `devices`  | `serialNumber` (required), `model` (from the model catalog), `status` (`ACTIVE`, `DISABLED`, or `DEPROVISIONED`), `orgUnitPath`, `annotatedUser`, `annotatedAssetId`, `annotatedLocation`, `notes`, `lastSync`, `autoUpdateThrough`, `deviceId`. |
+| `groups`   | `email` (required), `name` (default: the local part), `description`, `aliases`, `members`.                                                                                                                                                       |
 
 A member names its key with exactly one of `email` and `id`. `role` is `OWNER`, `MANAGER`, or `MEMBER`, the default.
 An optional `type` (`USER`, `GROUP`, or `CUSTOMER`) must match the kind of entity that the key names.
@@ -471,6 +478,10 @@ An optional `type` (`USER`, `GROUP`, or `CUSTOMER`) must match the kind of entit
 - An omitted ID derives from the seed and the entry, so one fixtures file always yields the same IDs.
 - An omitted device field takes a fixed default: the model `Lenovo 100e Chromebook Gen 4`, the status `ACTIVE`, and the OU `/`.
   The last sync falls one day before the seed time, and the device has no assigned user, asset ID, location, or notes.
+- `"lastSync": null` marks a device that never synced. It answers no `lastSync` and has no telemetry report.
+  An absent `lastSync` takes the default time above.
+- `"autoUpdateThrough": null` omits the support date. The device answers no `autoUpdateExpiration` and no `autoUpdateThrough`.
+  Any string value, or an absent one, keeps the date of the model.
 - The seed and the serial number decide every other device field, such as the device ID, the MAC addresses, the versions, and the enrollment time.
   Telemetry follows the device, as it does for seeded devices.
 - A member names a fixture or seeded user or group, the customer ID, or an outside address. A cycle is an error.
