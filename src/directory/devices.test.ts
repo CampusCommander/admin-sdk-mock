@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { READ_SCOPES } from '../auth/scopes.ts';
+import { fakeClock, type FakeClock } from '../clock.ts';
 import { NO_OVERRIDES } from '../http/types.ts';
 import { parseFixtures } from '../seed/fixtures.ts';
 import { buildLayout } from '../seed/layout.ts';
@@ -19,6 +20,7 @@ const SPEC = {
   counts: { schools: 2, students: 300, staff: 40, devices: 700 },
 };
 const LIST = '/admin/directory/v1/customer/my_customer/devices/chromeos';
+const DAY_MS = 86_400_000;
 
 interface Device {
   deviceId: string;
@@ -33,12 +35,21 @@ interface Device {
 
 type DeviceBody = Record<string, unknown> & { serialNumber: string };
 
+/** A fixture time, `days` before the clock start, in the ISO form a fixture reads. */
+const daysBefore = (clock: FakeClock, days: number) =>
+  new Date(clock.now() - days * DAY_MS).toISOString();
+
+/** The same instant as a `sync:` bound, which reads a whole UTC day. */
+const syncBound = (clock: FakeClock, days: number) =>
+  daysBefore(clock, days).slice(0, 10);
+
 /** Seed an empty domain with hand-written fixture devices and grant a read token. */
 async function fixtureSetup(
   t: import('node:test').TestContext,
-  devices: Record<string, unknown>[],
+  devices: (clock: FakeClock) => Record<string, unknown>[],
 ) {
-  const harness = await startHarness();
+  const clock = fakeClock();
+  const harness = await startHarness({ clock });
   t.after(() => harness.close());
   const { domain } = harness.mock.domains.create(
     { tier: 'empty', seed: 'device-fixtures', name: 'Fixture District' },
@@ -46,7 +57,7 @@ async function fixtureSetup(
     {
       fixtures: {
         file: 'inline.json',
-        data: parseFixtures({ devices }, 'inline.json'),
+        data: parseFixtures({ devices: devices(clock) }, 'inline.json'),
       },
     },
   );
@@ -76,7 +87,7 @@ async function fixtureSetup(
         .prepare('SELECT device_id FROM devices WHERE serial_number = ?')
         .get(serialNumber),
     )!.device_id;
-  return { harness, domain, token, list, get, devicesBySerial, idOf };
+  return { clock, harness, domain, token, list, get, devicesBySerial, idOf };
 }
 
 async function setup(t: import('node:test').TestContext) {
@@ -303,7 +314,7 @@ test('a forged page token with a short cursor answers 400, not 500', async (t) =
 });
 
 test('a device without a support date answers neither update field', async (t) => {
-  const { devicesBySerial, get, idOf } = await fixtureSetup(t, [
+  const { devicesBySerial, get, idOf } = await fixtureSetup(t, () => [
     {
       serialNumber: 'SN-UNDATED',
       model: CURRENT_MODELS[0].name,
@@ -326,7 +337,7 @@ test('a device without a support date answers neither update field', async (t) =
 test('a device without a support date follows its OS version compliance', async (t) => {
   const expired = EXPIRED_MODELS[0].name;
   const current = CURRENT_MODELS[0].name;
-  const { devicesBySerial } = await fixtureSetup(t, [
+  const { devicesBySerial } = await fixtureSetup(t, () => [
     {
       serialNumber: 'SN-EXPIRED-UNDATED',
       model: expired,
@@ -360,10 +371,10 @@ test('a device without a support date follows its OS version compliance', async 
 });
 
 test('a device that never synced answers no lastSync and no telemetry report', async (t) => {
-  const { devicesBySerial, get, harness, token, idOf, domain } =
-    await fixtureSetup(t, [
+  const { devicesBySerial, get, harness, token, idOf, domain, clock } =
+    await fixtureSetup(t, (fixtureClock) => [
       { serialNumber: 'SN-NEVER', lastSync: null },
-      { serialNumber: 'SN-SYNCED', lastSync: '2026-10-01T08:00:00.000Z' },
+      { serialNumber: 'SN-SYNCED', lastSync: daysBefore(fixtureClock, 8) },
     ]);
   const listed = await devicesBySerial();
   const never = listed.get('SN-NEVER')!;
@@ -371,7 +382,7 @@ test('a device that never synced answers no lastSync and no telemetry report', a
   assert.equal(Object.hasOwn(never, 'activeTimeRanges'), false);
   assert.equal(Object.hasOwn(never, 'recentUsers'), false);
   const synced = listed.get('SN-SYNCED')!;
-  assert.equal(synced.lastSync, '2026-10-01T08:00:00.000Z');
+  assert.equal(synced.lastSync, daysBefore(clock, 8));
   assert.ok(Array.isArray(synced.activeTimeRanges));
   const got = (await get(idOf('SN-NEVER'))).json() as DeviceBody;
   assert.equal(Object.hasOwn(got, 'lastSync'), false);
@@ -393,14 +404,18 @@ test('a device that never synced answers no lastSync and no telemetry report', a
 });
 
 test('a last-sync filter keeps its answers for devices with a time', async (t) => {
-  const { devicesBySerial } = await fixtureSetup(t, [
+  const { devicesBySerial, clock } = await fixtureSetup(t, (fixtureClock) => [
     { serialNumber: 'SN-NEVER', lastSync: null },
-    { serialNumber: 'SN-OLD', lastSync: '2026-01-01T00:00:00.000Z' },
-    { serialNumber: 'SN-NEW', lastSync: '2026-06-01T00:00:00.000Z' },
+    { serialNumber: 'SN-OLD', lastSync: daysBefore(fixtureClock, 281) },
+    { serialNumber: 'SN-NEW', lastSync: daysBefore(fixtureClock, 130) },
   ]);
-  const after = await devicesBySerial({ query: 'sync:2026-05-01..' });
+  const after = await devicesBySerial({
+    query: `sync:${syncBound(clock, 161)}..`,
+  });
   assert.deepEqual([...after.keys()], ['SN-NEW']);
-  const before = await devicesBySerial({ query: 'sync:..2026-02-01' });
+  const before = await devicesBySerial({
+    query: `sync:..${syncBound(clock, 250)}`,
+  });
   assert.deepEqual([...before.keys()], ['SN-OLD']);
   const all = await devicesBySerial();
   assert.equal(all.size, 3);
