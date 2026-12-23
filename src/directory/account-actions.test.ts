@@ -734,6 +734,11 @@ test('nonEditableAliases appears on users.get, users.list, batch parts, and fiel
         method: 'GET',
         path: `/admin/directory/v1/users?customer=my_customer&maxResults=500`,
       },
+      {
+        id: 'masked',
+        method: 'GET',
+        path: `/admin/directory/v1/users/${plainId}?fields=id,nonEditableAliases`,
+      },
     ],
     userToken,
   );
@@ -743,6 +748,13 @@ test('nonEditableAliases appears on users.get, users.list, batch parts, and fiel
   );
   assert.equal(parts[0].status, 200);
   assert.equal(parts[1].status, 200);
+  assert.equal(parts[2].status, 200);
+  const maskedPart = JSON.parse(parts[2].body) as Record<string, unknown>;
+  assert.deepEqual(Object.keys(maskedPart).sort(), [
+    'id',
+    'nonEditableAliases',
+  ]);
+  assert.deepEqual(maskedPart.nonEditableAliases, [`plain@${ALIAS}`]);
   assert.deepEqual(JSON.parse(parts[0].body).nonEditableAliases, [
     `plain@${ALIAS}`,
   ]);
