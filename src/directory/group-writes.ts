@@ -3,7 +3,7 @@ import { createRandom } from '../random.ts';
 import { addressInUse, domainKind } from '../store/addresses.ts';
 import { newGroupId, type GroupRow } from '../store/group-lookup.ts';
 import { saveBeforeImage, saveBeforeImagesWhere } from '../store/lag.ts';
-import { row, transaction } from '../store/sqlite.ts';
+import { hasTable, row, transaction } from '../store/sqlite.ts';
 import {
   domainOf,
   duplicate,
@@ -184,6 +184,10 @@ export function deleteGroup(call: Call): ApiResponse {
         .prepare(`DELETE FROM group_members WHERE ${asMember}`)
         .run(group.email, group.id).changes,
     );
+    if (hasTable(domain.db, 'group_roles'))
+      domain.db
+        .prepare('DELETE FROM group_roles WHERE group_id = ?')
+        .run(group.id);
     domain.db.prepare('DELETE FROM groups WHERE id = ?').run(group.id);
   });
   return { status: 204, scanned: removed };

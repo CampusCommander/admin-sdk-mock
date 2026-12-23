@@ -683,7 +683,7 @@ function addRoleAssignments(
   db.exec(
     `CREATE TABLE IF NOT EXISTS group_roles (
       id INTEGER PRIMARY KEY,
-      group_id TEXT NOT NULL REFERENCES groups(id),
+      group_id TEXT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
       role_id TEXT NOT NULL,
       empty_first_page INTEGER NOT NULL DEFAULT 0
     )`,

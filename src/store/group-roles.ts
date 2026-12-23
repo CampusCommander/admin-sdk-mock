@@ -8,6 +8,21 @@ export interface GroupRoleRow {
   empty_first_page: number;
 }
 
+/** Every role assignment held directly by one group. */
+export function rolesForGroup(
+  db: DatabaseSync,
+  groupId: string,
+): GroupRoleRow[] {
+  if (!hasTable(db, 'group_roles')) return [];
+  return rows<GroupRoleRow>(
+    db
+      .prepare(
+        'SELECT id, group_id, role_id, empty_first_page FROM group_roles WHERE group_id = ? ORDER BY id',
+      )
+      .all(groupId),
+  );
+}
+
 /** The indirect role assignments of a user through the groups it belongs to. */
 export function indirectRolesFor(
   db: DatabaseSync,

@@ -1,5 +1,10 @@
 import type { ApiResponse, Call } from '../http/types.ts';
-import { indirectRolesFor } from '../store/group-roles.ts';
+import {
+  indirectRolesFor,
+  rolesForGroup,
+  type GroupRoleRow,
+} from '../store/group-roles.ts';
+import { findGroup, type GroupRow } from '../store/group-lookup.ts';
 import {
   decodePageToken,
   encodePageToken,
@@ -61,7 +66,17 @@ function resource(assignment: Assignment): Record<string, unknown> {
   });
 }
 
-/** `roleAssignments.list`. Lists direct assignments and, with userKey, indirect group roles. */
+function groupAssignment(entry: GroupRoleRow): Assignment {
+  return {
+    roleAssignmentId: `3${String(entry.id).padStart(10, '0')}`,
+    roleId: entry.role_id,
+    assignedTo: entry.group_id,
+    assigneeType: 'group',
+    scopeType: 'CUSTOMER',
+  };
+}
+
+/** `roleAssignments.list`. Lists direct assignments and, with userKey, indirect group roles or a group's assignments. */
 export function listRoleAssignments(call: Call): ApiResponse {
   const domain = domainOf(call);
   const query = call.request.query;
@@ -78,12 +93,19 @@ export function listRoleAssignments(call: Call): ApiResponse {
   const visible = (user: UserRow) =>
     !hidden.has(user.id) && !hidden.has(user.primary_email);
   let user: UserRow | undefined;
+  let group: GroupRow | undefined;
   let selected: UserRow[];
   if (userKey) {
     user = findUser(domain.db, userKey);
-    if (!user || !visible(user))
-      throw invalidArgument(call, 'Invalid Input: userKey');
-    selected = [user];
+    if (user) {
+      if (!visible(user)) throw invalidArgument(call, 'Invalid Input: userKey');
+      selected = [user];
+    } else {
+      group = findGroup(domain.db, userKey);
+      if (!group || hidden.has(group.id) || hidden.has(group.email))
+        throw invalidArgument(call, 'Invalid Input: userKey');
+      selected = [];
+    }
   } else {
     selected = rows<UserRow>(
       domain.db.prepare('SELECT * FROM users ORDER BY ord').all(),
@@ -95,15 +117,13 @@ export function listRoleAssignments(call: Call): ApiResponse {
   const indirect = (
     includeIndirect && user ? indirectRolesFor(domain.db, user.id) : []
   ).filter((entry) => !roleId || entry.role_id === roleId);
+  const groupEntries = (group ? rolesForGroup(domain.db, group.id) : []).filter(
+    (entry) => !roleId || entry.role_id === roleId,
+  );
   const items: Assignment[] = [
     ...direct,
-    ...indirect.map((entry) => ({
-      roleAssignmentId: `3${String(entry.id).padStart(10, '0')}`,
-      roleId: entry.role_id,
-      assignedTo: entry.group_id,
-      assigneeType: 'group' as const,
-      scopeType: 'CUSTOMER',
-    })),
+    ...indirect.map((entry) => groupAssignment(entry)),
+    ...groupEntries.map((entry) => groupAssignment(entry)),
   ];
   items.sort((a, b) =>
     a.roleAssignmentId < b.roleAssignmentId

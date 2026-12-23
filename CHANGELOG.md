@@ -9,7 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - The `users.signOut` route. It accepts the user ID, the primary email, or an alias. An unknown key answers 404. It accepts `admin.directory.user.security` alone, and a token with `admin.directory.user` answers 403. It answers 204 without a body and changes no user field.
 - The sign-out record of the control API. `GET /domains/{id}/sign-outs` reports the count and the last time for each user. A domain reset clears the record.
-- The `roleAssignments.list` route. It accepts `userKey`, `includeIndirectRoleAssignments`, `maxResults`, `pageToken`, and `roleId`. A super admin or a delegated admin holds a direct assignment. A group role appears only when `includeIndirectRoleAssignments` is true.
+- The `roleAssignments.list` route. It accepts `userKey`, `includeIndirectRoleAssignments`, `maxResults`, `pageToken`, and `roleId`. A super admin or a delegated admin holds a direct assignment. A group role appears only when `includeIndirectRoleAssignments` is true. A group ID, group primary email, or group alias as `userKey` returns the assignments of that group.
 - The fixture section `roleAssignments`. A role assignment belongs to a group and reaches its direct user members. An entry with `emptyFirstPage` returns an empty first page with a `nextPageToken`, and the role on page two. Fixture users keep both admin flags false. A fixtures file without the section stores the same four sections as 0.6.0.
 - The `nonEditableAliases` field of the user resource. A user on a domain with an alias domain reads its address in the alias domain. The `fields` mask honors the field.
 - The Account action rulings in `docs/calibration.md`, with the status `open` for each row.
@@ -17,6 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - The sign-out count and the group role tables appear on first use. A seed or fixture file without the new field keeps the database rows of 0.6.0. A kept 0.6.0 data directory serves the new routes.
+- `groups.delete` removes the role assignments held by the group.
 
 ## [0.6.0] - 2026-12-05
 

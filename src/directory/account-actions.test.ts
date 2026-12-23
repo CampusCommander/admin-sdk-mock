@@ -81,7 +81,11 @@ const FIXTURES = {
     },
     {
       email: `role-two@${PRIMARY}`,
+      aliases: [`role-two-alias@${PRIMARY}`],
       members: [{ email: `group.two@${PRIMARY}` }],
+    },
+    {
+      email: `no-role@${PRIMARY}`,
     },
   ],
   roleAssignments: [
@@ -439,6 +443,236 @@ test('the second group-role user gets an empty first page and the role on page t
   const user = (await userApi('GET', `/users/${two}`)).json();
   assert.equal(user.isAdmin, false);
   assert.equal(user.isDelegatedAdmin, false);
+});
+
+test('roleAssignments.list resolves a group key and returns its assignments', async (t) => {
+  const { harness, domain, rolesApi, batch, groupId } = await setup(t);
+  const path = `/customer/${domain.customerId}/roleassignments`;
+  const roleOne = groupId(`role-one@${PRIMARY}`);
+  const roleTwo = groupId(`role-two@${PRIMARY}`);
+  const noRole = groupId(`no-role@${PRIMARY}`);
+  for (const key of [roleOne, `role-one@${PRIMARY}`]) {
+    for (const includeIndirectRoleAssignments of [undefined, 'true']) {
+      const response = await rolesApi('GET', path, {
+        query: {
+          userKey: key,
+          ...(includeIndirectRoleAssignments
+            ? { includeIndirectRoleAssignments }
+            : {}),
+        },
+      });
+      assert.equal(response.status, 200, key);
+      const body = response.json();
+      const items = (body.items ?? []) as Record<string, unknown>[];
+      assert.deepEqual(
+        items.map((item) => [
+          item.roleId,
+          item.assigneeType,
+          item.assignedTo,
+          item.scopeType,
+        ]),
+        [['1003', 'group', roleOne, 'CUSTOMER']],
+        key,
+      );
+      assert.equal(body.nextPageToken, undefined, key);
+    }
+  }
+  for (const key of [
+    roleTwo,
+    `role-two@${PRIMARY}`,
+    `role-two-alias@${PRIMARY}`,
+  ]) {
+    const response = await rolesApi('GET', path, { query: { userKey: key } });
+    assert.equal(response.status, 200, key);
+    const items = (response.json().items ?? []) as Record<string, unknown>[];
+    assert.deepEqual(
+      items.map((item) => [item.roleId, item.assigneeType, item.assignedTo]),
+      [['1003', 'group', roleTwo]],
+      key,
+    );
+  }
+  const filtered = await rolesApi('GET', path, {
+    query: { userKey: roleOne, roleId: '1004' },
+  });
+  assert.equal(filtered.status, 200);
+  assert.deepEqual(filtered.json().items ?? [], []);
+  assert.equal(filtered.json().nextPageToken, undefined);
+  for (const key of [noRole, `no-role@${PRIMARY}`]) {
+    const response = await rolesApi('GET', path, { query: { userKey: key } });
+    assert.equal(response.status, 200, key);
+    assert.deepEqual(response.json().items ?? [], [], key);
+    assert.equal(response.json().nextPageToken, undefined, key);
+  }
+  const missing = await rolesApi('GET', path, {
+    query: { userKey: `missing-group@${PRIMARY}` },
+  });
+  assert.equal(missing.status, 400);
+  assert.equal(missing.json().error.message, 'Invalid Input: userKey');
+  const roleToken = grantToken(harness, domain, [SCOPES.roleAssignment[1]]);
+  const response = await batch(
+    [
+      {
+        id: 'group',
+        method: 'GET',
+        path: `/admin/directory/v1${path}?userKey=${roleOne}`,
+      },
+      {
+        id: 'email',
+        method: 'GET',
+        path: `/admin/directory/v1${path}?userKey=${encodeURIComponent(`role-one@${PRIMARY}`)}`,
+      },
+      {
+        id: 'empty',
+        method: 'GET',
+        path: `/admin/directory/v1${path}?userKey=${noRole}`,
+      },
+      {
+        id: 'missing',
+        method: 'GET',
+        path: `/admin/directory/v1${path}?userKey=${encodeURIComponent(`missing-group@${PRIMARY}`)}`,
+      },
+    ],
+    roleToken,
+  );
+  assert.equal(response.status, 200);
+  const parts = partsOf(
+    String(response.headers['content-type']),
+    response.text,
+  );
+  assert.deepEqual(
+    parts.map((part) => [part.contentId, part.status]),
+    [
+      ['response-group', 200],
+      ['response-email', 200],
+      ['response-empty', 200],
+      ['response-missing', 400],
+    ],
+  );
+  for (const part of parts.slice(0, 2)) {
+    const body = JSON.parse(part.body) as Record<string, unknown>;
+    const items = body.items as Record<string, unknown>[];
+    assert.equal(items.length, 1);
+    assert.equal(items[0].roleId, '1003');
+    assert.equal(items[0].assigneeType, 'group');
+    assert.equal(items[0].assignedTo, roleOne);
+  }
+  const emptyBody = JSON.parse(parts[2].body) as Record<string, unknown>;
+  assert.deepEqual(emptyBody.items ?? [], []);
+  const missingBody = JSON.parse(parts[3].body) as Record<string, unknown>;
+  assert.equal(
+    (missingBody.error as Record<string, unknown>).message,
+    'Invalid Input: userKey',
+  );
+  harness.mock.faults.add(domain.customerId, {
+    kind: 'remove-entity',
+    entityId: roleOne,
+  });
+  const hiddenById = await rolesApi('GET', path, {
+    query: { userKey: roleOne },
+  });
+  assert.equal(hiddenById.status, 400);
+  assert.equal(hiddenById.json().error.message, 'Invalid Input: userKey');
+  harness.mock.faults.add(domain.customerId, {
+    kind: 'remove-entity',
+    entityId: `role-one@${PRIMARY}`,
+  });
+  const hiddenByEmail = await rolesApi('GET', path, {
+    query: { userKey: roleOne },
+  });
+  assert.equal(hiddenByEmail.status, 400);
+  assert.equal(hiddenByEmail.json().error.message, 'Invalid Input: userKey');
+  harness.mock.faults.clear(domain.customerId);
+});
+
+test('groups.delete removes a role-bearing group directly and in a batch', async (t) => {
+  const { harness, domain, rolesApi, batch, id, groupId } = await setup(t);
+  const writer = grantToken(harness, domain, WRITE_SCOPES.group);
+  const writeApi = directoryClient(harness, writer);
+  const path = `/customer/${domain.customerId}/roleassignments`;
+  const indirect = async (userId: string) => {
+    const response = await rolesApi('GET', path, {
+      query: { userKey: userId, includeIndirectRoleAssignments: 'true' },
+    });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const roleOne = groupId(`role-one@${PRIMARY}`);
+  const roleOneUser = id(`group.one@${PRIMARY}`);
+  assert.deepEqual(
+    ((await indirect(roleOneUser)).items as Record<string, unknown>[]).map(
+      (item) => item.roleId,
+    ),
+    ['1003'],
+  );
+  const deleted = await writeApi(
+    'DELETE',
+    `/groups/${encodeURIComponent(`role-one@${PRIMARY}`)}`,
+  );
+  assert.equal(deleted.status, 204, deleted.text);
+  assert.equal(deleted.text, '');
+  assert.equal(
+    (
+      await writeApi(
+        'GET',
+        `/groups/${encodeURIComponent(`role-one@${PRIMARY}`)}`,
+      )
+    ).status,
+    404,
+  );
+  assert.equal(
+    row<{ n: number }>(
+      domain.db
+        .prepare('SELECT count(*) AS n FROM group_roles WHERE group_id = ?')
+        .get(roleOne),
+    )!.n,
+    0,
+  );
+  const after = await indirect(roleOneUser);
+  assert.deepEqual(after.items ?? [], []);
+  assert.equal(after.nextPageToken, undefined);
+  const roleTwo = groupId(`role-two@${PRIMARY}`);
+  const roleTwoUser = id(`group.two@${PRIMARY}`);
+  const response = await batch(
+    [
+      {
+        id: 'delete',
+        method: 'DELETE',
+        path: `/admin/directory/v1/groups/${encodeURIComponent(`role-two@${PRIMARY}`)}`,
+      },
+    ],
+    writer,
+  );
+  assert.equal(response.status, 200);
+  const parts = partsOf(
+    String(response.headers['content-type']),
+    response.text,
+  );
+  assert.deepEqual(
+    parts.map((part) => [part.contentId, part.status]),
+    [['response-delete', 204]],
+  );
+  assert.equal(parts[0].body, '');
+  assert.equal(
+    row<{ n: number }>(
+      domain.db
+        .prepare('SELECT count(*) AS n FROM group_roles WHERE group_id = ?')
+        .get(roleTwo),
+    )!.n,
+    0,
+  );
+  assert.equal(
+    row(domain.db.prepare('SELECT id FROM groups WHERE id = ?').get(roleTwo)),
+    undefined,
+  );
+  const afterBatch = await indirect(roleTwoUser);
+  assert.deepEqual(afterBatch.items ?? [], []);
+  assert.equal(afterBatch.nextPageToken, undefined);
+  const plain = await writeApi(
+    'DELETE',
+    `/groups/${encodeURIComponent(`no-role@${PRIMARY}`)}`,
+  );
+  assert.equal(plain.status, 204, plain.text);
+  assert.equal(plain.text, '');
 });
 
 test('roleAssignments.list pages direct assignments and rejects bad parameters', async (t) => {
@@ -840,6 +1074,7 @@ test('a 0.6.0 data directory kept with onStart keep serves the new routes', asyn
           familyName: 'Lovelace',
         },
       ],
+      groups: [{ email: `team@${primary}` }],
     }),
   );
   const entry = resolveConfig({
@@ -904,4 +1139,11 @@ test('a 0.6.0 data directory kept with onStart keep serves the new routes', asyn
   assert.deepEqual(user.json().nonEditableAliases, [
     `admin@${domain.spec.aliasDomain}`,
   ]);
+  const keptGroupRoles = await rolesApi(
+    'GET',
+    `/customer/${domain.customerId}/roleassignments`,
+    { query: { userKey: `team@${primary}` } },
+  );
+  assert.equal(keptGroupRoles.status, 200);
+  assert.deepEqual(keptGroupRoles.json().items ?? [], []);
 });

@@ -474,6 +474,7 @@ A member names its key with exactly one of `email` and `id`. `role` is `OWNER`, 
 An optional `type` (`USER`, `GROUP`, or `CUSTOMER`) must match the kind of entity that the key names.
 A `roleAssignments` entry holds a role ID of digits.
 A user reads the group role only with `includeIndirectRoleAssignments` and its own `userKey`.
+A group ID, group primary email, or group alias as `userKey` returns the assignments of that group.
 An entry with `emptyFirstPage` returns an empty first page with a `nextPageToken`, and the role on page two.
 
 ### Rules
