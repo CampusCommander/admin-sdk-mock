@@ -18,7 +18,7 @@ export { READ_SCOPES, READ_WRITE_SCOPES } from './auth/scopes.ts';
 export { ConfigError } from './config/config.ts';
 export { FixtureError } from './seed/fixtures.ts';
 export type { MockConfig, EnsuredDomain, ServerInfo };
-export type { Fixtures } from './seed/fixtures.ts';
+export type { Fixtures, FixtureRoleAssignment } from './seed/fixtures.ts';
 
 type ScopeSet = 'read' | 'read-write' | string[];
 

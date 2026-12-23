@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   READ_SCOPES,
   READ_WRITE_SCOPES,
+  SCOPES,
   WRITE_SCOPES,
 } from '../../src/auth/scopes.ts';
 import { CSV_MIME } from '../../src/drive/store.ts';
@@ -725,4 +726,41 @@ test('every user schema response matches its discovery schema', async (t) => {
   const deleted = await api('DELETE', `${schemas}/StudentInfo`);
   assert.equal(deleted.status, 204);
   assert.equal(deleted.text, '');
+});
+
+test('the 0.7.0 account action responses match their discovery schemas', async (t) => {
+  const harness = await startHarness();
+  t.after(() => harness.close());
+  const domain = seedTestDomain(harness, {
+    tier: 'small',
+    seed: 'contract-actions',
+    counts: { schools: 1, students: 12, staff: 3, devices: 5 },
+  });
+  const admin = `admin@${domain.spec.primaryDomain}`;
+  const sign = directoryClient(
+    harness,
+    grantToken(harness, domain, SCOPES.userSecurity),
+  );
+  const roles = directoryClient(
+    harness,
+    grantToken(harness, domain, SCOPES.roleAssignment),
+  );
+  const signed = await sign(
+    'POST',
+    `/users/${encodeURIComponent(admin)}/signOut`,
+  );
+  assert.equal(signed.status, 204);
+  assert.equal(signed.text, '');
+  const response = await roles('GET', '/customer/my_customer/roleassignments', {
+    query: { userKey: admin, includeIndirectRoleAssignments: 'true' },
+  });
+  assert.equal(response.status, 200, response.text.slice(0, 300));
+  assert.deepEqual(
+    validate(
+      directory,
+      methodSchema(directory, ['roleAssignments', 'list']),
+      response.json(),
+    ),
+    [],
+  );
 });

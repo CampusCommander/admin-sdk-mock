@@ -7,6 +7,8 @@ import { READ_WRITE_SCOPES, SCOPES } from '../auth/scopes.ts';
 import { fakeClock } from '../clock.ts';
 import { saveBeforeImage } from '../store/lag.ts';
 import { row } from '../store/sqlite.ts';
+import { parseFixtures } from '../seed/fixtures.ts';
+import { resolveSpec } from '../seed/spec.ts';
 import { addTestGroup, addTestMember } from '../testing/groups.ts';
 import {
   directoryClient,
@@ -663,4 +665,93 @@ test('a minted token stores the primary email of its user, so demote-subject mat
     query: { customer: 'my_customer' },
   });
   assert.equal(byId.status, 403);
+});
+
+test('the sign-out record answers for each user and a reset clears it', async (t) => {
+  const clock = fakeClock(Date.UTC(2026, 11, 23, 12));
+  const { harness, call } = await setup(t, {
+    clock,
+    timing: { scale: 1, delays: false },
+  });
+  const input = {
+    tier: 'empty',
+    seed: 'signout-record',
+    name: 'Record District',
+  };
+  const preview = resolveSpec(input);
+  const plain = `plain@${preview.primaryDomain}`;
+  const admin = `admin@${preview.primaryDomain}`;
+  const { domain } = harness.mock.domains.create(input, clock.now(), {
+    fixtures: {
+      file: 'fixtures.json',
+      data: parseFixtures(
+        {
+          users: [
+            { primaryEmail: plain, givenName: 'Pat', familyName: 'Plain' },
+          ],
+        },
+        'fixtures.json',
+      ),
+    },
+  });
+  const path = `/domains/${domain.customerId}/sign-outs`;
+  const initial = await call('GET', path);
+  assert.equal(initial.status, 200);
+  const rows = initial.json() as {
+    id: string;
+    primaryEmail: string;
+    signOutCount: number;
+    lastSignOutTime: string | null;
+  }[];
+  assert.equal(rows.length, 2);
+  for (const row of rows) {
+    assert.equal(row.signOutCount, 0);
+    assert.equal(row.lastSignOutTime, null);
+  }
+  const api = directoryClient(
+    harness,
+    grantToken(harness, domain, SCOPES.userSecurity),
+  );
+  await clock.advance(5000);
+  assert.equal(
+    (await api('POST', `/users/${encodeURIComponent(plain)}/signOut`)).status,
+    204,
+  );
+  const afterFirst = (await call('GET', path)).json() as typeof rows;
+  assert.deepEqual(
+    afterFirst.find((row) => row.primaryEmail === plain),
+    {
+      id: rows.find((row) => row.primaryEmail === plain)!.id,
+      primaryEmail: plain,
+      signOutCount: 1,
+      lastSignOutTime: new Date(clock.now()).toISOString(),
+    },
+  );
+  assert.equal(
+    afterFirst.find((row) => row.primaryEmail === admin)!.signOutCount,
+    0,
+  );
+  await clock.advance(7000);
+  await api('POST', `/users/${encodeURIComponent(admin)}/signOut`);
+  const afterSecond = (await call('GET', path)).json() as typeof rows;
+  assert.equal(
+    afterSecond.find((row) => row.primaryEmail === admin)!.lastSignOutTime,
+    new Date(clock.now()).toISOString(),
+  );
+  await clock.advance(1000);
+  await api('POST', `/users/${encodeURIComponent(plain)}/signOut`);
+  const afterThird = (await call('GET', path)).json() as typeof rows;
+  const plainRow = afterThird.find((row) => row.primaryEmail === plain)!;
+  assert.equal(plainRow.signOutCount, 2);
+  assert.equal(plainRow.lastSignOutTime, new Date(clock.now()).toISOString());
+  assert.equal(
+    (await call('POST', `/domains/${domain.customerId}/reset`)).status,
+    200,
+  );
+  const afterReset = (await call('GET', path)).json() as typeof rows;
+  assert.equal(afterReset.length, 2);
+  for (const row of afterReset) {
+    assert.equal(row.signOutCount, 0);
+    assert.equal(row.lastSignOutTime, null);
+  }
 });

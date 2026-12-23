@@ -12,6 +12,7 @@ import {
   type Delivery,
   type MemberRole,
 } from '../store/group-lookup.ts';
+import { recordSignOut } from '../store/sign-outs.ts';
 import { row, rows, transaction } from '../store/sqlite.ts';
 import { findUser, type UserRow } from '../store/user-lookup.ts';
 import {
@@ -26,7 +27,7 @@ import {
   undeleteWindowMs,
 } from './common.ts';
 import { resolveOrgUnit, targetOrgUnit } from './orgunits.ts';
-import { userResource, visibleUser } from './users.ts';
+import { userResource, visibleUser, nonEditableAliasesFor } from './users.ts';
 import { customValuesFor, mergeCustomValues } from './custom-values.ts';
 
 const MAX_NAME = 60;
@@ -155,6 +156,7 @@ export function writtenUser(call: Call, id: string): Record<string, unknown> {
     domain.customerId,
     undefined,
     custom ? { customSchemas: custom } : undefined,
+    nonEditableAliasesFor(domain.db, [user]).get(id) ?? [],
   );
 }
 
@@ -496,5 +498,13 @@ export function makeAdmin(call: Call): ApiResponse {
       .prepare('UPDATE users SET is_admin = ? WHERE id = ?')
       .run(status ? 1 : 0, user.id);
   });
+  return { status: 204 };
+}
+
+/** `users.signOut`. Records the sign-out and changes no user field. */
+export function signOut(call: Call): ApiResponse {
+  const domain = domainOf(call);
+  const user = visibleUser(call, call.params.userKey);
+  recordSignOut(domain.db, user.id, call.now);
   return { status: 204 };
 }

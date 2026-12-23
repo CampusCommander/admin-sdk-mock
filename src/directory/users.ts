@@ -72,6 +72,7 @@ export function userResource(
   customerId: string,
   deletedAt?: number,
   extra?: UserExtra,
+  nonEditableAliases: readonly string[] = [],
 ): Record<string, unknown> {
   const name = {
     givenName: user.given_name,
@@ -110,6 +111,9 @@ export function userResource(
     ipWhitelisted: false,
     emails,
     ...(aliases.length > 0 ? { aliases: [...aliases] } : {}),
+    ...(nonEditableAliases.length > 0
+      ? { nonEditableAliases: [...nonEditableAliases] }
+      : {}),
     ...(user.external_ids
       ? { externalIds: JSON.parse(user.external_ids) as unknown[] }
       : user.external_id
@@ -141,6 +145,36 @@ function aliasesFor(
       .all(...ids),
   ))
     out.set(user_id, [...(out.get(user_id) ?? []), alias]);
+  return out;
+}
+
+/**
+ * The address of each user in every alias domain that covers its primary domain.
+ * A user whose domain has no alias domain gets no entry.
+ */
+export function nonEditableAliasesFor(
+  db: DatabaseSync,
+  users: readonly Pick<UserRow, 'id' | 'primary_email'>[],
+): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  if (users.length === 0) return out;
+  const domains = new Map<string, string>();
+  for (const entry of rows<{ domain_name: string; alias_of: string }>(
+    db
+      .prepare(
+        'SELECT domain_name, alias_of FROM domains WHERE alias_of IS NOT NULL ORDER BY domain_name',
+      )
+      .all(),
+  ))
+    domains.set(entry.alias_of, entry.domain_name);
+  for (const user of users) {
+    const at = user.primary_email.lastIndexOf('@');
+    const domain = user.primary_email.slice(at + 1).toLowerCase();
+    const target = domains.get(domain);
+    if (!target) continue;
+    const local = user.primary_email.slice(0, at);
+    out.set(user.id, [`${local}@${target}`]);
+  }
   return out;
 }
 
@@ -268,6 +302,7 @@ export function listUsers(call: Call): ApiResponse {
     projection,
     mask,
   );
+  const nonEditableAliases = nonEditableAliasesFor(domain.db, page);
   const users = page.map((user) =>
     userResource(
       user,
@@ -276,6 +311,7 @@ export function listUsers(call: Call): ApiResponse {
       domain.customerId,
       deleted ? user.deleted_at : undefined,
       extras.get(user.id),
+      nonEditableAliases.get(user.id) ?? [],
     ),
   );
   return {
@@ -319,6 +355,7 @@ export function getUser(call: Call): ApiResponse {
       domain.customerId,
       undefined,
       extras.get(user.id),
+      nonEditableAliasesFor(domain.db, [user]).get(user.id) ?? [],
     ),
   };
 }

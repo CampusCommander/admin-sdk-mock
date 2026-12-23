@@ -717,3 +717,141 @@ test('loadFixtures reads a file and reports read and JSON errors', () => {
     read,
   );
 });
+
+test('a roleAssignments fixture stores a group role and keeps the flags false', () => {
+  const fixtures = () => ({
+    users: [
+      {
+        primaryEmail: `ada@${PRIMARY}`,
+        givenName: 'Ada',
+        familyName: 'Lovelace',
+      },
+    ],
+    groups: [
+      {
+        email: `role-holders@${PRIMARY}`,
+        members: [{ email: `ada@${PRIMARY}` }],
+      },
+    ],
+    roleAssignments: [
+      { group: `role-holders@${PRIMARY}`, roleId: '1003' },
+      {
+        group: `role-holders@${PRIMARY}`,
+        roleId: '1004',
+        emptyFirstPage: true,
+      },
+    ],
+  });
+  const { db, counts } = applied(fixtures);
+  assert.equal(counts.users, 1);
+  assert.equal(counts.groups, 1);
+  const group = row<{ id: string }>(
+    db
+      .prepare('SELECT id FROM groups WHERE email = ?')
+      .get(`role-holders@${PRIMARY}`),
+  )!;
+  assert.deepEqual(
+    plain(
+      db,
+      'SELECT group_id, role_id, empty_first_page FROM group_roles ORDER BY id',
+    ),
+    [
+      {
+        group_id: group.id,
+        role_id: '1003',
+        empty_first_page: 0,
+      },
+      {
+        group_id: group.id,
+        role_id: '1004',
+        empty_first_page: 1,
+      },
+    ],
+  );
+  assert.deepEqual(
+    plain(
+      db,
+      'SELECT is_admin, is_delegated_admin FROM users WHERE primary_email = ?',
+      `ada@${PRIMARY}`,
+    ),
+    [{ is_admin: 0, is_delegated_admin: 0 }],
+  );
+});
+
+test('roleAssignments errors name the entry and the problem', () => {
+  assert.deepEqual(
+    errorsOf(() =>
+      parseFixtures(
+        { roleAssignments: [{ group: 'not-an-address', roleId: 'ten' }] },
+        FILE,
+      ),
+    ),
+    [
+      `${FILE}: roleAssignments[0].group must be an email address.`,
+      `${FILE}: roleAssignments[0].roleId must be digits.`,
+    ],
+  );
+  assert.deepEqual(
+    errorsOf(() =>
+      parseFixtures(
+        {
+          roleAssignments: [
+            {
+              group: `team@${PRIMARY}`,
+              roleId: '1003',
+              emptyFirstPage: 'yes',
+            },
+          ],
+        },
+        FILE,
+      ),
+    ),
+    [`${FILE}: roleAssignments[0].emptyFirstPage must be true or false.`],
+  );
+  assert.deepEqual(
+    errorsOf(() =>
+      parseFixtures(
+        {
+          roleAssignments: [
+            { group: `team@${PRIMARY}`, roleId: '1003', extra: true },
+          ],
+        },
+        FILE,
+      ),
+    ),
+    [`${FILE}: roleAssignments[0].extra is not an allowed key.`],
+  );
+  assert.deepEqual(
+    errorsOf(() =>
+      applied(() => ({
+        roleAssignments: [{ group: `absent@${PRIMARY}`, roleId: '1003' }],
+      })),
+    ),
+    [`${FILE}: roleAssignments[0].group names no group.`],
+  );
+  assert.deepEqual(
+    errorsOf(() =>
+      applied(() => ({
+        groups: [{ email: `role-holders@${PRIMARY}` }],
+        roleAssignments: [
+          { group: `role-holders@${PRIMARY}`, roleId: '1003' },
+          { group: `role-holders@${PRIMARY}`, roleId: '1003' },
+        ],
+      })),
+    ),
+    [`${FILE}: roleAssignments[1] repeats a role assignment of its group.`],
+  );
+  const parsed = parseFixtures({ roleAssignments: [] }, FILE);
+  assert.deepEqual(parsed.roleAssignments, []);
+  const { db } = applied(() => ({ roleAssignments: [] }));
+  assert.equal(
+    row(
+      db
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'group_roles'",
+        )
+        .get(),
+    ),
+    undefined,
+  );
+});

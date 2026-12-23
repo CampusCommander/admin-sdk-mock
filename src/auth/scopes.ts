@@ -35,6 +35,11 @@ export const SCOPES = {
     `${P}admin.directory.group.member`,
     `${P}admin.directory.group.member.readonly`,
   ],
+  roleAssignment: [
+    `${P}admin.directory.rolemanagement`,
+    `${P}admin.directory.rolemanagement.readonly`,
+  ],
+  userSecurity: [`${P}admin.directory.user.security`],
   telemetry: [`${P}chrome.management.telemetry.readonly`],
   /**
    * Drive v3 and Sheets v4 accept the file scope alone. A token reaches the files that the
