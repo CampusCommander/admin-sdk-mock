@@ -1,6 +1,6 @@
 # Calibration record
 
-Updated: 2026-12-05.
+Updated: 2026-12-23.
 
 | Value                                 | Default                         | Evidence                                                                                | Status         |
 | ------------------------------------- | ------------------------------- | --------------------------------------------------------------------------------------- | -------------- |
@@ -264,3 +264,20 @@ No live check has observed a delegated admin or the admin share of a district.
 | The admin draw                     | It runs last in `seedDomain` from its own streams, so every earlier draw keeps its stream and its order. It changes flag values only: no row count, no `role`, and no `suspended` value.                                                                                           | Code   | open   |
 | The delegated admin set            | The slots fill in this order: a suspended staff user when one exists, the first drawn super admin, then the remaining staff. At a delegated quota of 1 with suspended staff the one delegated admin is suspended, and no user holds both flags; from a quota of 2 both rules hold. | Code   | open   |
 | Two-step values of the admins      | The admins read the value of the second stream, and a non-admin row keeps the value of the scenario stream. Without the opt-in scenario no user holds a two-step value.                                                                                                            | Code   | open   |
+
+## Account action rulings
+
+No live check has observed sign-out, role reads, or alias-domain addresses.
+
+| Value                       | Mock behavior                                                                                                                                                                       | Source               | Status |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | ------ |
+| Sign-out answer             | `users.signOut` answers `204` with an empty body.                                                                                                                                   | Discovery, design §7 | open   |
+| Sign-out key                | `userKey` accepts the user ID, the primary email, or an alias. An unknown key answers `404`.                                                                                        | Discovery, design §7 | open   |
+| Sign-out scope              | The route accepts `admin.directory.user.security` alone. A token with `admin.directory.user` answers `403`.                                                                         | Discovery, design §7 | open   |
+| Sign-out fields             | No user field changes. A sign-out record holds the count and the last time for each user. A domain reset clears it.                                                                 | Design §7, code      | open   |
+| Direct admin role ID        | A super administrator holds a direct role assignment with role ID `1001`. A delegated administrator holds `1002`. Each item has `scopeType: CUSTOMER` and `assigneeType: user`.     | Code                 | open   |
+| Indirect group role         | A group role appears only with `includeIndirectRoleAssignments` true and a `userKey`. Each item has `assigneeType: group` and the group ID in `assignedTo`. Direct membership only. | Design §7, code      | open   |
+| Empty first page            | A fixture `roleAssignments` entry with `emptyFirstPage` returns an empty first page with a `nextPageToken`. The role is on page two.                                                | Design §7, code      | open   |
+| Role list paging and filter | The default `maxResults` is `100`, and the range is `1` to `200`. A `roleId` query filters the items.                                                                               | Code                 | open   |
+| Role list user key          | `userKey` resolves a user ID, the primary email, or an alias. A group key answers `400`.                                                                                            | Discovery, code      | open   |
+| `nonEditableAliases`        | A user whose domain holds an alias domain reads one address in that alias domain. A user without one gets no field. The `fields` mask honors the field.                             | Discovery, design §7 | open   |

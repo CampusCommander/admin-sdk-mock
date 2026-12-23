@@ -364,7 +364,7 @@ A hidden group drops out of group lists, gets, and member lists. Derived lists a
 
 ## Fixtures
 
-A fixtures file declares exact OUs, users, devices, and groups for one domain.
+A fixtures file declares exact OUs, users, devices, groups, and group role assignments for one domain.
 Pair it with the `empty` tier to control every entity, or with a generated tier to add known entities to realistic data.
 
 ### A complete example
@@ -462,15 +462,19 @@ The [fixtures example](../../examples/fixtures) asserts a domain like this one t
 
 ### Fields
 
-| Section    | Fields                                                                                                                                                                                                                                           |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `orgUnits` | `path` (required), `description`. The mock creates missing parent OUs.                                                                                                                                                                           |
-| `users`    | `primaryEmail`, `givenName`, `familyName` (all required), `orgUnitPath` (default `/`), `isAdmin`, `isDelegatedAdmin`, `suspended`, `aliases`, `externalIds` (`{ "value", "type" }`), `id`.                                                       |
-| `devices`  | `serialNumber` (required), `model` (from the model catalog), `status` (`ACTIVE`, `DISABLED`, or `DEPROVISIONED`), `orgUnitPath`, `annotatedUser`, `annotatedAssetId`, `annotatedLocation`, `notes`, `lastSync`, `autoUpdateThrough`, `deviceId`. |
-| `groups`   | `email` (required), `name` (default: the local part), `description`, `aliases`, `members`.                                                                                                                                                       |
+| Section           | Fields                                                                                                                                                                                                                                           |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `orgUnits`        | `path` (required), `description`. The mock creates missing parent OUs.                                                                                                                                                                           |
+| `users`           | `primaryEmail`, `givenName`, `familyName` (all required), `orgUnitPath` (default `/`), `isAdmin`, `isDelegatedAdmin`, `suspended`, `aliases`, `externalIds` (`{ "value", "type" }`), `id`.                                                       |
+| `devices`         | `serialNumber` (required), `model` (from the model catalog), `status` (`ACTIVE`, `DISABLED`, or `DEPROVISIONED`), `orgUnitPath`, `annotatedUser`, `annotatedAssetId`, `annotatedLocation`, `notes`, `lastSync`, `autoUpdateThrough`, `deviceId`. |
+| `groups`          | `email` (required), `name` (default: the local part), `description`, `aliases`, `members`.                                                                                                                                                       |
+| `roleAssignments` | `group`, `roleId` (both required), `emptyFirstPage`. The group must exist. Each direct user member of the group inherits the role.                                                                                                               |
 
 A member names its key with exactly one of `email` and `id`. `role` is `OWNER`, `MANAGER`, or `MEMBER`, the default.
 An optional `type` (`USER`, `GROUP`, or `CUSTOMER`) must match the kind of entity that the key names.
+A `roleAssignments` entry holds a role ID of digits.
+A user reads the group role only with `includeIndirectRoleAssignments` and its own `userKey`.
+An entry with `emptyFirstPage` returns an empty first page with a `nextPageToken`, and the role on page two.
 
 ### Rules
 
