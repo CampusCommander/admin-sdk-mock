@@ -11,6 +11,7 @@ import type { ServerInfo } from '../server.ts';
 import { settleDueCommands } from '../directory/command-effects.ts';
 import { endGroupDelays } from '../store/group-lookup.ts';
 import { flushLag, pendingLag } from '../store/lag.ts';
+import { signOutReport } from '../store/sign-outs.ts';
 import { row } from '../store/sqlite.ts';
 import { findUser } from '../store/user-lookup.ts';
 
@@ -338,6 +339,8 @@ export function createControlHandler(
           );
         case 'GET quota':
           return send(response, 200, mock.limits.report(id));
+        case 'GET sign-outs':
+          return send(response, 200, signOutReport(domainOrThrow(id).db));
         case 'GET faults':
           return send(response, 200, mock.faults.list(id));
         case 'POST faults':

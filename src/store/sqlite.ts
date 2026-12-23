@@ -29,3 +29,16 @@ export function rows<T>(value: unknown): T[] {
 export function row<T>(value: unknown): T | undefined {
   return value as T | undefined;
 }
+
+/** True when the database holds a table with this name. */
+export function hasTable(db: DatabaseSync, name: string): boolean {
+  return (
+    row<{ name: string }>(
+      db
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+        )
+        .get(name),
+    ) !== undefined
+  );
+}

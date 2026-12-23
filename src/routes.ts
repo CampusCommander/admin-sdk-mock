@@ -30,9 +30,11 @@ import {
   deleteUser,
   insertUser,
   makeAdmin,
+  signOut,
   undeleteUser,
   updateUser,
 } from './directory/user-writes.ts';
+import { listRoleAssignments } from './directory/role-assignments.ts';
 import { getUser, listUsers } from './directory/users.ts';
 import {
   deleteSchema,
@@ -134,6 +136,12 @@ export function buildRoutes(mock: Mock): Route[] {
     ),
     directoryRoute('directory.users.get', USER, SCOPES.user, getUser, false),
     directoryRoute(
+      'directory.roleAssignments.list',
+      /^\/admin\/directory\/v1\/customer\/(?<customer>[^/]+)\/roleassignments$/,
+      SCOPES.roleAssignment,
+      listRoleAssignments,
+    ),
+    directoryRoute(
       'directory.schemas.list',
       /^\/admin\/directory\/v1\/customer\/(?<customerId>[^/]+)\/schemas$/,
       SCOPES.schema,
@@ -207,6 +215,13 @@ export function buildRoutes(mock: Mock): Route[] {
       /^\/admin\/directory\/v1\/users\/(?<userKey>[^/]+)\/makeAdmin$/,
       WRITE_SCOPES.user,
       makeAdmin,
+    ),
+    writeRoute(
+      'directory.users.signOut',
+      'POST',
+      /^\/admin\/directory\/v1\/users\/(?<userKey>[^/]+)\/signOut$/,
+      SCOPES.userSecurity,
+      signOut,
     ),
     writeRoute(
       'directory.orgunits.insert',

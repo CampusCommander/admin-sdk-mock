@@ -270,12 +270,13 @@ Every request and response body is JSON, except `GET /ca.pem`, which returns the
 | `GET /domains`                                | Every domain with its `counts`.                                                                                              |
 | `POST /domains`                               | Create a domain from a seed specification.                                                                                   |
 | `GET /domains/{id}`, `DELETE /domains/{id}`   | Show or delete one domain.                                                                                                   |
-| `POST /domains/{id}/reset`                    | Seed the domain again. Every write, before-image, command, and deleted user disappears.                                      |
+| `POST /domains/{id}/reset`                    | Seed the domain again. Every write, before-image, command, deleted user, and sign-out record disappears.                     |
 | `POST /domains/{id}/service-accounts`         | Issue a service account key. The body takes an optional `projectId`.                                                         |
 | `PUT /domains/{id}/delegation/{clientId}`     | Set the scopes granted to a client ID: `{ "scopes": [<scope URLs>] }`.                                                       |
 | `POST /domains/{id}/tokens`                   | Mint an access token: `subject`, `scopes`, and `ttlSeconds`.                                                                 |
 | `PUT /domains/{id}/settings`                  | Merge a settings patch.                                                                                                      |
 | `GET /domains/{id}/quota`                     | The quota buckets, the flag state, and the in-flight requests.                                                               |
+| `GET /domains/{id}/sign-outs`                 | The sign-out count and the last sign-out time of each user. A reset clears them.                                             |
 | `GET`, `POST`, `DELETE /domains/{id}/faults`  | List, add, or clear fault rules.                                                                                             |
 | `POST /domains/{id}/index/flush`              | End the search lag and the group delays.                                                                                     |
 | `POST /domains/{id}/drive/files`              | Seed a file in the Drive of one subject. `PUT` edits it, and `DELETE` removes it.                                            |

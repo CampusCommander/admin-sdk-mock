@@ -85,12 +85,26 @@ export interface FixtureGroup {
   members?: FixtureMember[];
 }
 
-/** A parsed fixtures file. Every section is present. */
+/** A role that a group grants to each of its direct user members. */
+export interface FixtureRoleAssignment {
+  /** The email of the group that holds the role. */
+  group: string;
+  /** The role ID. */
+  roleId: string;
+  /** When true, the first page of a member's indirect role list is empty. */
+  emptyFirstPage?: boolean;
+}
+
+/**
+ * A parsed fixtures file. The four original sections are present.
+ * `roleAssignments` is absent unless the file names it.
+ */
 export interface Fixtures {
   orgUnits: FixtureOrgUnit[];
   users: FixtureUser[];
   devices: FixtureDevice[];
   groups: FixtureGroup[];
+  roleAssignments?: FixtureRoleAssignment[];
 }
 
 export interface FixtureCounts {
@@ -160,6 +174,11 @@ const FIXTURES_SCHEMA = {
         role: { enum: ROLES },
         type: { enum: ['USER', 'GROUP', 'CUSTOMER'] },
       }),
+    }),
+    roleAssignments: entries(['group', 'roleId'], {
+      group: STRING,
+      roleId: STRING,
+      emptyFirstPage: BOOLEAN,
     }),
   },
 };
@@ -243,6 +262,15 @@ function formatErrors(value: Record<string, unknown>): string[] {
       email(member.email, `${memberAt}.email`);
     });
   });
+  each(value.roleAssignments, 'roleAssignments', (entry, at) => {
+    email(entry.group, `${at}.group`);
+    check(
+      entry.roleId,
+      `${at}.roleId`,
+      (text) => /^\d+$/.test(text),
+      'must be digits.',
+    );
+  });
   return errors;
 }
 
@@ -262,6 +290,9 @@ export function parseFixtures(value: unknown, file: string): Fixtures {
     users: input.users ?? [],
     devices: input.devices ?? [],
     groups: input.groups ?? [],
+    ...(input.roleAssignments !== undefined
+      ? { roleAssignments: input.roleAssignments }
+      : {}),
   };
 }
 
@@ -644,6 +675,40 @@ function addGroups(
   return ids.filter((id) => id !== null).length;
 }
 
+function addRoleAssignments(
+  db: DatabaseSync,
+  out: Writer,
+  roles: readonly FixtureRoleAssignment[],
+): void {
+  db.exec(
+    `CREATE TABLE IF NOT EXISTS group_roles (
+      id INTEGER PRIMARY KEY,
+      group_id TEXT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+      role_id TEXT NOT NULL,
+      empty_first_page INTEGER NOT NULL DEFAULT 0
+    )`,
+  );
+  const insert = db.prepare(
+    'INSERT INTO group_roles (group_id, role_id, empty_first_page) VALUES (?, ?, ?)',
+  );
+  const seen = new Set<string>();
+  roles.forEach((entry, index) => {
+    const at = `roleAssignments[${index}]`;
+    const group = findGroup(db, entry.group);
+    if (!group) {
+      out.fail(`${at}.group`, 'names no group.');
+      return;
+    }
+    const key = `${group.id}/${entry.roleId}`;
+    if (seen.has(key)) {
+      out.fail(at, 'repeats a role assignment of its group.');
+      return;
+    }
+    seen.add(key);
+    insert.run(group.id, entry.roleId, entry.emptyFirstPage ? 1 : 0);
+  });
+}
+
 /**
  * Write the fixtures into a seeded domain: OUs, users, devices, then groups.
  * Runs inside the caller's transaction. Every reference error is collected and
@@ -663,6 +728,8 @@ export function applyFixtures(
     devices: addDevices(db, spec, out, fixtures.devices, seededAt),
     groups: addGroups(db, spec, out, fixtures.groups, seededAt),
   };
+  const roles = fixtures.roleAssignments ?? [];
+  if (roles.length > 0) addRoleAssignments(db, out, roles);
   if (out.errors.length > 0) throw new FixtureError(out.errors);
   db.prepare(
     "UPDATE meta SET value = CAST((SELECT count(*) FROM devices) AS TEXT) WHERE key = 'deviceCount'",
